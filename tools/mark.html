@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zengki mark — export</title>
+<!-- Renders the Zengki mark at ?size=N on ?bg=paper|ink|none, with ?seal=0 to drop the seal
+     and ?ink=%23hex for a one-colour mark. Screenshot it (see README.md) to make PNGs. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@900&display=block&text=%E7%A6%85%E6%B0%97" rel="stylesheet">
+<style>html,body{margin:0;overflow:hidden}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+import { createMark } from "../js/mark.js";
+const q = new URLSearchParams(location.search);
+const size = +q.get("size") || 1024;
+const bg = q.get("bg") || "paper";
+document.body.style.background = { paper: "#f1ede4", ink: "#0b0b0c", none: "transparent" }[bg] || bg;
+const c = document.getElementById("c");
+c.style.width = c.style.height = size + "px";
+await document.fonts.load('900 40px "Zen Old Mincho"', "禅気").catch(() => {});
+createMark(c, { size, dpr: 1, seal: q.get("seal") !== "0", ink: q.get("ink") || null }).paintAll();
+document.title = "ready";
+</script>
+</body>
+</html>

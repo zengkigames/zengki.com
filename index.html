@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zengki Games — Independent game studio</title>
+<meta name="description" content="Zengki Games is an independent game studio. Now in development: Ashes to Light, an action roguelite through the book of Genesis.">
+<meta name="theme-color" content="#f1ede4">
+<link rel="icon" href="assets/brand/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Zengki Games">
+<meta property="og:description" content="An independent game studio. Now in development: Ashes to Light, an action roguelite through the book of Genesis.">
+<meta property="og:image" content="https://zengki.com/assets/brand/og.jpg">
+<meta property="og:url" content="https://zengki.com/">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Jost:wght@300;400;500;600&family=Zen+Old+Mincho:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/site.css">
+<link rel="modulepreload" href="js/brush.js">
+<link rel="modulepreload" href="js/mark.js">
+</head>
+
+<body class="is-loading" data-theme="light">
+<a class="skip" href="#studio">Skip to content</a>
+
+<!-- ============ LOADER: grind the ink, then paint the mark ============ -->
+<div class="loader" id="loader" aria-hidden="true">
+  <div class="loader__meta">
+    <span>Zengki Games</span>
+    <span class="loader__jp">墨を磨る</span>
+  </div>
+  <div class="loader__stage">
+    <canvas class="loader__mark" id="loaderMark"></canvas>
+  </div>
+  <div class="loader__count"><span id="loaderCount">000</span></div>
+  <div class="loader__bar"><i id="loaderBar"></i></div>
+  <button class="loader__skip" id="loaderSkip" type="button" tabindex="-1">Skip</button>
+</div>
+
+<div class="grain" aria-hidden="true"></div>
+<canvas class="cursor-trail" aria-hidden="true"></canvas>
+<div class="cursor" aria-hidden="true"><i class="cursor__dot"></i></div>
+
+<!-- ============ NAV ============ -->
+<header class="nav">
+  <a class="nav__brand" href="#top" aria-label="Zengki Games, back to top">
+    <canvas class="nav__mark" id="navMark" width="36" height="36"></canvas>
+    <span>Zengki</span>
+  </a>
+  <nav class="nav__links" aria-label="Main">
+    <a href="#studio"><span>Studio</span></a>
+    <a href="#work"><span>Work</span></a>
+    <a href="#ashes-to-light"><span>Ashes to Light</span></a>
+    <a href="#contact"><span>Contact</span></a>
+  </nav>
+  <div class="nav__progress" aria-hidden="true"><i id="navProgress"></i></div>
+</header>
+
+<main id="top">
+
+  <!-- ============ HERO (ink on paper) ============ -->
+  <section class="hero" data-theme="light" aria-labelledby="heroTitle">
+
+    <div class="hero__meta" data-intro>
+      <span>Independent game studio</span>
+      <span class="mono">Index — 禅気</span>
+    </div>
+
+    <div class="hero__mark-wrap">
+      <canvas class="hero__mark" id="heroMark" role="img" aria-label="The Zengki mark: a Z in brush calligraphy inside an open ensō circle, with a red seal reading 禅気"></canvas>
+    </div>
+
+    <p class="hero__vertical" data-intro aria-hidden="true">
+      <span class="hero__kanji">夢を形に</span>
+      <span class="hero__gloss">yume o katachi ni · giving dreams a form</span>
+    </p>
+
+    <p class="hero__tag" data-intro>
+      Worlds dreamt first,<br>then made with intent.
+    </p>
+
+    <h1 class="hero__word" id="heroTitle" aria-label="Zengki Games">
+      <span class="hero__letters" aria-hidden="true"><i>Z</i><i>E</i><i>N</i><i>G</i><i>K</i><i>I</i></span>
+    </h1>
+
+    <a class="hero__scroll" href="#studio" data-intro>
+      <span class="mono">Scroll</span>
+      <i></i>
+    </a>
+  </section>
+
+  <!-- ============ STUDIO ============ -->
+  <section class="studio" id="studio" data-theme="light">
+    <div class="label" data-reveal><span class="mono">01</span><span>Studio</span><span class="jp">工房</span></div>
+
+    <p class="statement" data-scrub-words>
+      Zengki Games is an independent studio. Our games begin as dreams: a place half-remembered on waking, a creature that shouldn't exist, a light that won't fade. We bring them back with intent, and build them a world to live in.
+    </p>
+
+    <canvas class="brush-rule" data-brush aria-hidden="true"></canvas>
+
+    <ol class="tenets">
+      <li data-reveal>
+        <span class="tenets__num">一</span>
+        <h3>Dreamt <span class="jp">夢</span></h3>
+        <p>Every game starts as a dream. If an idea doesn't stay with us after waking, it doesn't get made.</p>
+      </li>
+      <li data-reveal style="--d:.12s">
+        <span class="tenets__num">二</span>
+        <h3>Intent <span class="jp">意</span></h3>
+        <p>Every mechanic has to earn its place. If it doesn't serve the feeling of the dream, it goes.</p>
+      </li>
+      <li data-reveal style="--d:.24s">
+        <span class="tenets__num">三</span>
+        <h3>Ink &amp; light <span class="jp">墨と光</span></h3>
+        <p>We chase worlds that feel like nothing else: sacred and strange, quiet one moment and blazing the next.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ============ WORK ============ -->
+  <section class="work" id="work" data-theme="light">
+    <div class="label" data-reveal><span class="mono">02</span><span>Work</span><span class="jp">作品</span></div>
+
+    <ul class="works">
+      <li>
+        <a class="works__row" href="#ashes-to-light" data-preview="assets/games/ashes-to-light/title-tree-sm.jpg">
+          <span class="mono works__n">01</span>
+          <span class="works__title">Ashes to Light</span>
+          <span class="works__genre">Action roguelite</span>
+          <span class="works__status mono"><i class="dot"></i>In development</span>
+          <span class="works__arrow" aria-hidden="true">→</span>
+        </a>
+      </li>
+      <li>
+        <div class="works__row works__row--next" data-preview="ink">
+          <span class="mono works__n">02</span>
+          <span class="works__title">Next stroke</span>
+          <span class="works__genre">Unannounced</span>
+          <span class="works__status mono">In the inkwell</span>
+          <span class="works__arrow" aria-hidden="true">未</span>
+        </div>
+      </li>
+    </ul>
+    <div class="works__preview" aria-hidden="true"><div class="works__preview-inner"></div></div>
+  </section>
+
+  <!-- ============ THE FALL: ink to neon ============ -->
+  <section class="fall" id="fall" data-theme="light" aria-label="Transition: the fall">
+    <div class="fall__sticky">
+      <canvas class="fall__canvas" id="fallCanvas" aria-hidden="true"></canvas>
+      <div class="fall__captions">
+        <p class="fall__cap" data-cap="0">In the beginning, a garden.</p>
+        <p class="fall__cap" data-cap="1">And a fruit, <em>a delight to the eyes.</em><span class="ref">Genesis 3:6</span></p>
+        <p class="fall__cap fall__cap--neon" data-cap="2">Then the eyes of both were opened.<span class="ref">Genesis 3:7</span></p>
+      </div>
+      <div class="fall__hint mono" aria-hidden="true">Keep scrolling</div>
+    </div>
+  </section>
+
+  <!-- ============ ASHES TO LIGHT (neon garden) ============ -->
+  <section class="atl" id="ashes-to-light" data-theme="dark" aria-labelledby="atlTitle">
+    <div class="atl__bg" aria-hidden="true">
+      <img src="assets/games/ashes-to-light/hero.jpg" alt="" loading="lazy" decoding="async">
+    </div>
+    <canvas class="atl__embers embers" aria-hidden="true"></canvas>
+
+    <div class="atl__content">
+      <div class="atl__kicker mono" data-reveal><i class="dot dot--live"></i>Zengki Games presents · In development</div>
+      <img class="atl__gem" src="assets/games/ashes-to-light/day-dial.png" alt="" width="160" height="160" data-reveal>
+      <h2 class="atl__title" id="atlTitle" data-reveal>
+        <span class="atl__ashes">Ashes</span>
+        <span class="atl__light">to Light</span>
+      </h2>
+      <p class="atl__slogan" data-reveal>Cast out of Eden.<br><em>Carried into the light.</em></p>
+      <p class="atl__lede" data-reveal>An action roguelite through the book of Genesis. Play as Adam or Eve and descend through a neon-lit, fallen world, from the garden to the grave.</p>
+      <ul class="atl__tags mono" data-reveal>
+        <li>Action roguelite</li><li>Single player</li><li>macOS · Windows</li><li>Keyboard &amp; gamepad</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="descent" data-theme="dark" aria-labelledby="descentTitle">
+    <div class="descent__text">
+      <div class="label label--neon" data-reveal><span class="mono">03</span><span>The story</span><span class="jp">堕落</span></div>
+      <h2 class="h-neon" id="descentTitle" data-split>Now evil has a form.</h2>
+      <p data-reveal>Adam and Eve take the fruit, and the world falls. Driven out past the cherubim and the flaming sword, they go the only way left: <strong>down</strong>, through the generations of Genesis, chasing the serpent and the hope of winning Eden back by force.</p>
+      <blockquote class="verse" data-reveal>
+        <p>“Then the eyes of both were opened, and they knew that they were naked.”</p>
+        <cite class="mono">Genesis 3:7</cite>
+      </blockquote>
+      <p data-reveal>With their eyes opened, evil no longer hides. Sin and its curse take on bodies: thorns clawing up from cursed ground, beasts and giants, a serpent that will not stay down. Adam and Eve have to fight their way through every one of them.</p>
+      <blockquote class="verse" data-reveal>
+        <p>“…sin is crouching at the door. Its desire is contrary to you, but you must rule over it.”</p>
+        <cite class="mono">Genesis 4:7</cite>
+      </blockquote>
+      <p class="descent__tease" data-reveal>And at the bottom of everything, something comes down.</p>
+    </div>
+    <figure class="frame frame--tilt descent__shot" data-reveal data-parallax="0.08">
+      <img src="assets/games/ashes-to-light/prologue.jpg" alt="The prologue: the serpent coiled in the Tree of Knowledge above Adam and Eve, in Ashes to Light" loading="lazy" decoding="async">
+      <figcaption class="mono">Prologue · The Tree of Knowledge</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ SEVEN STAGES (horizontal) ============ -->
+  <section class="stages" id="stages" data-theme="dark" aria-labelledby="stagesTitle">
+    <div class="stages__sticky">
+      <div class="stages__track" id="stagesTrack">
+        <header class="stages__intro">
+          <div class="label label--neon"><span class="mono">04</span><span>Seven stages</span><span class="jp">七つの地</span></div>
+          <h2 class="h-neon" id="stagesTitle">One descent.<br>Seven lands.</h2>
+          <p>Each stage is the next chapter of sin's spread: a bite becomes a murder, a flood, a tower, a fire, a famine, and then the dark. Each has its own quest, its own creatures and its own boss.</p>
+          <div class="stages__progress mono"><span id="stageNow">01</span> / 07</div>
+        </header>
+
+        <article class="stage" style="--a:#22f5a0;--b:#2ee6ff">
+          <div class="stage__top mono"><span>01</span><span>Genesis 3:6</span></div>
+          <svg class="stage__glyph" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 108V62M60 74 40 58M60 66l18-16"/><circle cx="60" cy="38" r="26"/><circle cx="46" cy="34" r="3"/><circle cx="70" cy="28" r="3"/><circle cx="66" cy="48" r="3"/></svg>
+          <h3>Eden, After the Fall</h3>
+          <p class="stage__sin">A bite</p>
+          <dl><dt>Quest</dt><dd>Gather the four fruit the curse scattered and lay them at the Tree.</dd><dt>Boss</dt><dd>The Serpent</dd></dl>
+        </article>
+
+        <article class="stage" style="--a:#ff3b5c;--b:#8a5cff">
+          <div class="stage__top mono"><span>02</span><span>Genesis 4:8</span></div>
+          <svg class="stage__glyph" viewBox="0 0 120 120" aria-hidden="true"><path d="M34 108V46a26 26 0 0 1 52 0v62"/><path d="M48 108V54a12 12 0 0 1 24 0v54"/><path d="M14 108h92"/></svg>
+          <h3>East of Eden</h3>
+          <p class="stage__sin">A murder</p>
+          <dl><dt>Quest</dt><dd>Find Abel's three lambs and lead them to the door of Cain's city.</dd><dt>Boss</dt><dd>Sin, Crouching at the Door</dd></dl>
+        </article>
+
+        <article class="stage" style="--a:#14e0d0;--b:#2a7bff">
+          <div class="stage__top mono"><span>03</span><span>Genesis 6:11</span></div>
+          <svg class="stage__glyph" viewBox="0 0 120 120" aria-hidden="true"><path d="M8 70c13-12 26-12 39 0s26 12 39 0 18-10 26-4"/><path d="M8 90c13-12 26-12 39 0s26 12 39 0 18-10 26-4"/><path d="M40 46l10-8 8 6 12-14 10 6"/></svg>
+          <h3>The Flood</h3>
+          <p class="stage__sin">The earth filled with violence</p>
+          <dl><dt>Quest</dt><dd>Follow the dove to three hilltops as the water rises; plant the olive leaf on the mountain.</dd><dt>Boss</dt><dd>The Nephilim</dd></dl>
+        </article>
+
+        <article class="stage" style="--a:#ffb648;--b:#ff3fa4">
+          <div class="stage__top mono"><span>04</span><span>Genesis 11:4</span></div>
+          <svg class="stage__glyph" viewBox="0 0 120 120" aria-hidden="true"><path d="M18 108h84M28 108V86h64v22M38 86V64h44v22M46 64V44h28v20M54 44V26h12v18"/><path d="M60 26V12"/></svg>
+          <h3>The Ruins of Babel</h3>
+          <p class="stage__sin">A name for ourselves</p>
+          <dl><dt>Quest</dt><dd>Take the name-stone from the kiln-house and carry it to the top of the tower.</dd><dt>Boss</dt><dd>The Tower</dd></dl>
+        </article>
+
+        <article class="stage" style="--a:#ff7a2f;--b:#ffe14a">
+          <div class="stage__top mono"><span>05</span><span>Genesis 19:24</span></div>
+          <svg class="stage__glyph" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 108c-22 0-34-14-34-32 0-20 18-26 20-48 10 8 14 18 14 26 6-6 8-12 8-18 14 12 26 26 26 42 0 18-12 30-34 30z"/><path d="M60 108c-9 0-14-6-14-14 0-9 8-14 14-24 6 10 14 15 14 24 0 8-5 14-14 14z"/></svg>
+          <h3>The Cities of the Plain</h3>
+          <p class="stage__sin">Judged by fire</p>
+          <dl><dt>Quest</dt><dd>Take up four lamps in the burning city, then run for the hills. Do not look back.</dd><dt>Boss</dt><dd>The Escape</dd></dl>
+        </article>
+
+        <article class="stage" style="--a:#ffc85a;--b:#c08a3e">
+          <div class="stage__top mono"><span>06</span><span>Genesis 41:30</span></div>
+          <svg class="stage__glyph" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 112V22"/><path d="M60 34c-10-2-16-10-16-18 10 2 16 8 16 18zM60 34c10-2 16-10 16-18-10 2-16 8-16 18zM60 54c-10-2-16-10-16-18 10 2 16 8 16 18zM60 54c10-2 16-10 16-18-10 2-16 8-16 18zM60 74c-10-2-16-10-16-18 10 2 16 8 16 18zM60 74c10-2 16-10 16-18-10 2-16 8-16 18z"/></svg>
+          <h3>Egypt in Famine</h3>
+          <p class="stage__sin">A brother sold</p>
+          <dl><dt>Quest</dt><dd>Carry seven sheaves from the fields to the granary before the lean years take them.</dd><dt>Boss</dt><dd>The Lean Kine</dd></dl>
+        </article>
+
+        <article class="stage" style="--a:#ff2340;--b:#6b1430">
+          <div class="stage__top mono"><span>07</span><span>Genesis 37:35</span></div>
+          <svg class="stage__glyph" viewBox="0 0 120 120" aria-hidden="true"><path d="M8 30h104M20 52h80M32 74h56M44 96h32"/><path d="M60 96v16"/></svg>
+          <h3>Sheol</h3>
+          <p class="stage__sin">The bottom</p>
+          <dl><dt>Quest</dt><dd>Go down three terraces. There is no day here.</dd><dt>Boss</dt><dd>Unrevealed</dd></dl>
+        </article>
+
+        <article class="stage stage--end" style="--a:#ffd27a;--b:#fff4d6">
+          <div class="stage__top mono"><span>—</span><span>Genesis 28:12</span></div>
+          <svg class="stage__glyph" viewBox="0 0 120 120" aria-hidden="true"><path d="M42 114 52 6M78 114 68 6M44 96h32M46 78h28M48 60h24M50 42h20M51 24h18"/></svg>
+          <h3>And then?</h3>
+          <p class="stage__sin">Play it to find out.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SURVIVORS ============ -->
+  <section class="survivors" data-theme="dark" aria-labelledby="survivorsTitle">
+    <div class="label label--neon" data-reveal><span class="mono">05</span><span>Survivors</span><span class="jp">二人</span></div>
+    <h2 class="h-neon" id="survivorsTitle" data-split>Choose the first.</h2>
+
+    <figure class="frame survivors__shot" data-reveal>
+      <img src="assets/games/ashes-to-light/survivors.jpg" alt="Character select: Adam and Eve on pedestals before the Tree of Knowledge" loading="lazy" decoding="async">
+    </figure>
+
+    <div class="survivors__pair">
+      <article class="hero-card" style="--a:#2ee6ff" data-reveal>
+        <header>
+          <h3>Adam</h3>
+          <p class="mono">The Firstborn · Bruiser</p>
+        </header>
+        <p>Formed from the dust of the garden. Fights up close with bare fists, and with whatever he finds: the cherub's flaming sword, the tiller's axe.</p>
+        <ul class="kit">
+          <li><kbd>M1</kbd><span>Fists of Clay</span></li>
+          <li><kbd>M2</kbd><span>Rising Strike</span></li>
+          <li><kbd>Shift</kbd><span>Exile's Charge</span></li>
+          <li><kbd>R</kbd><span>Dust to Dust</span></li>
+        </ul>
+      </article>
+      <article class="hero-card" style="--a:#ff3fa4" data-reveal>
+        <header>
+          <h3>Eve</h3>
+          <p class="mono">Mother of All Living · Marksman</p>
+        </header>
+        <p>Keeper of the light. Strikes from afar with a hard-light bow, and with whatever she finds: a ricocheting halo, a shepherd's sling of bursting light.</p>
+        <ul class="kit">
+          <li><kbd>M1</kbd><span>Lightbow</span></li>
+          <li><kbd>M2</kbd><span>Lumen Lance</span></li>
+          <li><kbd>Shift</kbd><span>Eden Step</span></li>
+          <li><kbd>R</kbd><span>Rain of Light</span></li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ BY THE NUMBERS ============ -->
+  <section class="numbers" data-theme="dark" aria-labelledby="numbersTitle">
+    <div class="label label--neon" data-reveal><span class="mono">06</span><span>The run</span><span class="jp">旅路</span></div>
+    <h2 class="h-neon" id="numbersTitle" data-split>Every run, a different road down.</h2>
+    <ul class="stats">
+      <li data-reveal><b data-count="52">0</b><span>relics, each carrying a verse</span></li>
+      <li data-reveal><b data-count="3">0</b><span>roads: Sojourner, Wanderer, Wrestler</span></li>
+      <li data-reveal><b data-count="7">0</b><span>perk tiers, a fork at every one</span></li>
+      <li data-reveal><b data-count="16">0</b><span>trials that wake skins and stars</span></li>
+      <li data-reveal><b data-count="2">0</b><span>weapons carried; the rest you leave behind</span></li>
+      <li data-reveal><b data-count="8">0</b><span>proverb books, each sharpening one skill</span></li>
+      <li data-reveal class="stats__zero"><b data-count="0">0</b><span>imported models, textures or sound files. Every mesh, shader and note is generated in code.</span></li>
+    </ul>
+    <ul class="features">
+      <li data-reveal><h3>Parry the blow</h3><p>Strike in the instant before a creature's blow lands and turn it back on them.</p></li>
+      <li data-reveal><h3>Day becomes night</h3><p>Linger too long and night falls. Every creature burns with violet shadow fire.</p></li>
+      <li data-reveal><h3>Hop for speed</h3><p>Optional, hard, and fast: chain bunny hops to outrun the land itself.</p></li>
+      <li data-reveal><h3>The Caravan of Gilead</h3><p>A rare meeting, never marked. Most runs will never find it.</p></li>
+    </ul>
+  </section>
+
+  <!-- ============ GALLERY ============ -->
+  <section class="gallery" data-theme="dark" aria-labelledby="galleryTitle">
+    <div class="gallery__head">
+      <div class="label label--neon" data-reveal><span class="mono">07</span><span>From the descent</span><span class="jp">記録</span></div>
+      <h2 class="h-neon" id="galleryTitle" data-split>In-game, unretouched.</h2>
+    </div>
+    <div class="marquee" data-dir="1">
+      <div class="marquee__track">
+        <button class="shot" data-full="assets/games/ashes-to-light/rain-of-light.jpg"><img src="assets/games/ashes-to-light/rain-of-light-sm.jpg" alt="Eve casting Rain of Light at level five" loading="lazy"><span class="mono">Rain of Light</span></button>
+        <button class="shot" data-full="assets/games/ashes-to-light/the-serpent.jpg"><img src="assets/games/ashes-to-light/the-serpent-sm.jpg" alt="The Serpent boss fight in Eden" loading="lazy"><span class="mono">The Serpent</span></button>
+        <button class="shot" data-full="assets/games/ashes-to-light/butterflies.jpg"><img src="assets/games/ashes-to-light/butterflies-sm.jpg" alt="A swarm of butterflies is coming, in Eden's living garden" loading="lazy"><span class="mono">Eden's living garden</span></button>
+        <button class="shot" data-full="assets/games/ashes-to-light/the-fall.jpg"><img src="assets/games/ashes-to-light/the-fall-sm.jpg" alt="The fall: crimson cracks run from the Tree of Knowledge" loading="lazy"><span class="mono">The ground is cursed</span></button>
+        <button class="shot" data-full="assets/games/ashes-to-light/caravan.jpg"><img src="assets/games/ashes-to-light/caravan-sm.jpg" alt="The Caravan of Gilead, a rare meeting" loading="lazy"><span class="mono">The Caravan of Gilead</span></button>
+      </div>
+    </div>
+    <div class="marquee" data-dir="-1">
+      <div class="marquee__track">
+        <button class="shot" data-full="assets/games/ashes-to-light/boss-fight.jpg"><img src="assets/games/ashes-to-light/boss-fight-sm.jpg" alt="Combat against the serpent's brood in a burst of light" loading="lazy"><span class="mono">A gift left behind</span></button>
+        <button class="shot" data-full="assets/games/ashes-to-light/level-eleven.jpg"><img src="assets/games/ashes-to-light/level-eleven-sm.jpg" alt="Eve reaching level eleven in a ring of golden light" loading="lazy"><span class="mono">Strength renewed</span></button>
+        <button class="shot" data-full="assets/games/ashes-to-light/leaf-of-life.jpg"><img src="assets/games/ashes-to-light/leaf-of-life-sm.jpg" alt="Finding the Leaf of Life among blue crystals" loading="lazy"><span class="mono">Leaf of Life</span></button>
+        <button class="shot" data-full="assets/games/ashes-to-light/gift-left-behind.jpg"><img src="assets/games/ashes-to-light/gift-left-behind-sm.jpg" alt="Light beams over the fallen serpent" loading="lazy"><span class="mono">The way out</span></button>
+        <button class="shot" data-full="assets/games/ashes-to-light/title-tree.jpg"><img src="assets/games/ashes-to-light/title-tree-sm.jpg" alt="The title screen: the Tree of Knowledge" loading="lazy"><span class="mono">Title</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ASCENT: neon back to light ============ -->
+  <section class="ascent" data-theme="dark" aria-labelledby="ascentTitle">
+    <canvas class="ascent__embers embers" data-rise="1" aria-hidden="true"></canvas>
+    <div class="ascent__inner">
+      <p class="mono ascent__kicker" data-reveal>Playtests are under way · macOS &amp; Windows</p>
+      <h2 class="ascent__title" id="ascentTitle" data-split>From ashes,<br>light.</h2>
+      <a class="btn btn--gold" href="https://www.instagram.com/zengkigames/" target="_blank" rel="noopener" data-reveal>
+        <span>Follow the descent</span><i aria-hidden="true">↗</i>
+      </a>
+    </div>
+  </section>
+</main>
+
+<!-- ============ CONTACT: back on paper ============ -->
+<footer class="end" id="contact" data-theme="light" aria-labelledby="contactTitle">
+  <div class="label end__label" data-reveal><span class="mono">08</span><span id="contactTitle">Contact</span><span class="jp">連絡</span></div>
+  <div class="end__inner">
+    <canvas class="end__mark" id="endMark" aria-hidden="true"></canvas>
+    <p class="end__lead" data-reveal>Follow the stroke.</p>
+    <a class="end__ig" href="https://www.instagram.com/zengkigames/" target="_blank" rel="noopener" data-reveal>
+      <span class="end__ig-text">@zengkigames</span>
+      <canvas class="end__ig-brush" data-brush="underline" aria-hidden="true"></canvas>
+      <span class="end__ig-cta mono">Instagram ↗</span>
+    </a>
+  </div>
+  <div class="end__base">
+    <span>© <span id="year">2026</span> Zengki Games</span>
+    <a href="#top" class="end__top">Back to top ↑</a>
+    <span class="end__esv">Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved.</span>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox" hidden>
+  <button class="lightbox__close mono" type="button" aria-label="Close">Close ✕</button>
+  <img alt="">
+</div>
+
+<noscript><style>.loader{display:none}body.is-loading{overflow:auto}[data-reveal],[data-intro],.hero__letters i{opacity:1!important;transform:none!important}</style></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
