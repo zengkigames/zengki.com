@@ -32,9 +32,6 @@
     <span>Zengki Games</span>
     <span class="loader__jp">墨を磨る</span>
   </div>
-  <div class="loader__stage">
-    <canvas class="loader__mark" id="loaderMark"></canvas>
-  </div>
   <div class="loader__count"><span id="loaderCount">000</span></div>
   <div class="loader__bar"><i id="loaderBar"></i></div>
   <button class="loader__skip" id="loaderSkip" type="button" tabindex="-1">Skip</button>
@@ -64,13 +61,12 @@
   <!-- ============ HERO (ink on paper) ============ -->
   <section class="hero" data-theme="light" aria-labelledby="heroTitle">
 
-    <div class="hero__meta" data-intro>
-      <span>Independent game studio</span>
-      <span class="mono">Index — 禅気</span>
-    </div>
-
-    <div class="hero__mark-wrap">
-      <canvas class="hero__mark" id="heroMark" role="img" aria-label="The Zengki mark: a Z in brush calligraphy inside an open ensō circle, with a red seal reading 禅気"></canvas>
+    <div class="hero__center">
+      <div class="hero__mark-wrap">
+        <canvas class="hero__mark" id="heroMark" role="img" aria-label="The Zengki mark: a Z in brush calligraphy inside an open ensō circle, with a red seal reading 禅気"></canvas>
+      </div>
+      <h1 class="hero__title" id="heroTitle" data-intro-split>Zengki Games</h1>
+      <p class="hero__tag" data-intro-split>Worlds dreamt first, then made with intent.</p>
     </div>
 
     <p class="hero__vertical" data-intro aria-hidden="true">
@@ -78,18 +74,15 @@
       <span class="hero__gloss">yume o katachi ni · giving dreams a form</span>
     </p>
 
-    <p class="hero__tag" data-intro>
-      Worlds dreamt first,<br>then made with intent.
-    </p>
-
-    <h1 class="hero__word" id="heroTitle" aria-label="Zengki Games">
-      <span class="hero__letters" aria-hidden="true"><i>Z</i><i>E</i><i>N</i><i>G</i><i>K</i><i>I</i></span>
-    </h1>
-
-    <a class="hero__scroll" href="#studio" data-intro>
-      <span class="mono">Scroll</span>
-      <i></i>
-    </a>
+    <div class="hero__foot">
+      <a class="hero__scroll" href="#studio" data-intro>
+        <i></i><span class="mono">Scroll</span>
+      </a>
+      <span class="hero__meta mono" data-intro>Independent game studio</span>
+      <a class="hero__now mono" href="#ashes-to-light" data-intro>
+        <i class="dot dot--live"></i>Now dreaming: Ashes to Light
+      </a>
+    </div>
   </section>
 
   <!-- ============ STUDIO ============ -->
@@ -175,8 +168,8 @@
         <span class="atl__ashes">Ashes</span>
         <span class="atl__light">to Light</span>
       </h2>
-      <p class="atl__slogan" data-reveal>Cast out of Eden.<br><em>Carried into the light.</em></p>
-      <p class="atl__lede" data-reveal>An action roguelite through the book of Genesis. Play as Adam or Eve and descend through a neon-lit, fallen world, from the garden to the grave.</p>
+      <p class="atl__slogan" data-split>Cast out of Eden.<br><em>Carried into the light.</em></p>
+      <p class="atl__lede" data-split>An action roguelite through the book of Genesis. Play as Adam or Eve and descend through a neon-lit, fallen world, from the garden to the grave.</p>
       <ul class="atl__tags mono" data-reveal>
         <li>Action roguelite</li><li>Single player</li><li>macOS · Windows</li><li>Keyboard &amp; gamepad</li>
       </ul>
@@ -187,17 +180,17 @@
     <div class="descent__text">
       <div class="label label--neon" data-reveal><span class="mono">03</span><span>The story</span><span class="jp">堕落</span></div>
       <h2 class="h-neon" id="descentTitle" data-split>Now evil has a form.</h2>
-      <p data-reveal>Adam and Eve take the fruit, and the world falls. Driven out past the cherubim and the flaming sword, they go the only way left: <strong>down</strong>, through the generations of Genesis, chasing the serpent and the hope of winning Eden back by force.</p>
+      <p data-split>Adam and Eve take the fruit, and the world falls. Driven out past the cherubim and the flaming sword, they go the only way left: <strong>down</strong>, through the generations of Genesis, chasing the serpent and the hope of winning Eden back by force.</p>
       <blockquote class="verse" data-reveal>
         <p>“Then the eyes of both were opened, and they knew that they were naked.”</p>
         <cite class="mono">Genesis 3:7</cite>
       </blockquote>
-      <p data-reveal>With their eyes opened, evil no longer hides. Sin and its curse take on bodies: thorns clawing up from cursed ground, beasts and giants, a serpent that will not stay down. Adam and Eve have to fight their way through every one of them.</p>
+      <p data-split>With their eyes opened, evil no longer hides. Sin and its curse take on bodies: thorns clawing up from cursed ground, beasts and giants, a serpent that will not stay down. Adam and Eve have to fight their way through every one of them.</p>
       <blockquote class="verse" data-reveal>
         <p>“…sin is crouching at the door. Its desire is contrary to you, but you must rule over it.”</p>
         <cite class="mono">Genesis 4:7</cite>
       </blockquote>
-      <p class="descent__tease" data-reveal>And at the bottom of everything, something comes down.</p>
+      <p class="descent__tease" data-split>And at the bottom of everything, something comes down.</p>
     </div>
     <figure class="frame frame--tilt descent__shot" data-reveal data-parallax="0.08">
       <img src="assets/games/ashes-to-light/prologue.jpg" alt="The prologue: the serpent coiled in the Tree of Knowledge above Adam and Eve, in Ashes to Light" loading="lazy" decoding="async">
@@ -386,7 +379,7 @@
   <div class="label end__label" data-reveal><span class="mono">08</span><span id="contactTitle">Contact</span><span class="jp">連絡</span></div>
   <div class="end__inner">
     <canvas class="end__mark" id="endMark" aria-hidden="true"></canvas>
-    <p class="end__lead" data-reveal>Follow the stroke.</p>
+    <p class="end__lead" data-split>Follow the stroke.</p>
     <a class="end__ig" href="https://www.instagram.com/zengkigames/" target="_blank" rel="noopener" data-reveal>
       <span class="end__ig-text">@zengkigames</span>
       <canvas class="end__ig-brush" data-brush="underline" aria-hidden="true"></canvas>
@@ -405,7 +398,7 @@
   <img alt="">
 </div>
 
-<noscript><style>.loader{display:none}body.is-loading{overflow:auto}[data-reveal],[data-intro],.hero__letters i{opacity:1!important;transform:none!important}</style></noscript>
+<noscript><style>.loader{display:none}body.is-loading{overflow:auto}[data-reveal],[data-intro]{opacity:1!important;transform:none!important}</style></noscript>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

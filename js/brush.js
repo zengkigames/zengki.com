@@ -181,14 +181,22 @@ function bristlePoint(s, b, i) {
 /**
  * Paint samples [from, to) of a stroke onto a 2D context.
  * Call repeatedly with growing ranges to animate the brush.
+ * b0, b1: paint only bristles [b0, b1), and the wet core and press only with the
+ * first of them, so a stroke can be painted a few bristles at a time.
  */
-export function paintRange(ctx, s, from, to) {
+export function paintRange(ctx, s, from, to, b0 = 0, b1 = s.bristles.length) {
   from = Math.max(1, from | 0);
   to = Math.min(s.n, to | 0);
   if (to <= from) return;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  ctx.fillStyle = s.coreColor;
+  if (b0 === 0) paintCore(ctx, s, from, to);
+  for (let bi = b0; bi < Math.min(b1, s.bristles.length); bi++) paintBristle(ctx, s, s.bristles[bi], from, to);
+  ctx.globalAlpha = 1;
+}
 
+function paintCore(ctx, s, from, to) {
   // wet core: one polygon per wet run (no seams between pieces), narrowing as the brush dries
   ctx.fillStyle = s.coreColor;
   const coreK = (i) => 0.4 * (1 - Math.min(1, drynessAt(s, s.T[i]) * 1.6));
@@ -216,7 +224,6 @@ export function paintRange(ctx, s, from, to) {
   }
   flush();
 
-  // bristles
   // the press of the brush where the stroke begins: a rounded, slightly angled head
   if (from <= 2 && s.n > 6 && s.head > 0) {
     const j = Math.min(s.n - 1, Math.round((s.W[0] * s.headAt) / s.step));
@@ -231,33 +238,132 @@ export function paintRange(ctx, s, from, to) {
     ctx.fill();
     ctx.restore();
   }
+}
 
-  for (const b of s.bristles) {
-    ctx.strokeStyle = b.color;
-    let open = false;
-    let lw = -1, la = -1;
-    for (let i = from; i < to; i++) {
-      if (i < b.start || i > b.end || !bristleOn(s, b, i) || !bristleOn(s, b, i - 1)) {
-        if (open) { ctx.stroke(); open = false; }
-        continue;
-      }
-      const w = Math.max(0.6, (s.W[i] / s.K) * 2.6 * b.thick);
-      const a = 1 - drynessAt(s, s.T[i]) * 0.45;
-      if (!open || Math.abs(w - lw) > 0.35 || Math.abs(a - la) > 0.06) {
-        if (open) ctx.stroke();
-        ctx.lineWidth = w; lw = w;
-        ctx.globalAlpha = a; la = a;
-        ctx.beginPath();
-        const p = bristlePoint(s, b, i - 1);
-        ctx.moveTo(p[0], p[1]);
-        open = true;
-      }
-      const q = bristlePoint(s, b, i);
-      ctx.lineTo(q[0], q[1]);
+function paintBristle(ctx, s, b, from, to) {
+  ctx.strokeStyle = b.color;
+  let open = false;
+  let lw = -1, la = -1;
+  for (let i = from; i < to; i++) {
+    if (i < b.start || i > b.end || !bristleOn(s, b, i) || !bristleOn(s, b, i - 1)) {
+      if (open) { ctx.stroke(); open = false; }
+      continue;
     }
-    if (open) ctx.stroke();
+    const w = Math.max(0.6, (s.W[i] / s.K) * 2.6 * b.thick);
+    const a = 1 - drynessAt(s, s.T[i]) * 0.45;
+    if (!open || Math.abs(w - lw) > 0.35 || Math.abs(a - la) > 0.06) {
+      if (open) ctx.stroke();
+      ctx.lineWidth = w; lw = w;
+      ctx.globalAlpha = a; la = a;
+      ctx.beginPath();
+      const p = bristlePoint(s, b, i - 1);
+      ctx.moveTo(p[0], p[1]);
+      open = true;
+    }
+    const q = bristlePoint(s, b, i);
+    ctx.lineTo(q[0], q[1]);
   }
-  ctx.globalAlpha = 1;
+  if (open) ctx.stroke();
+}
+
+// ---------- smooth reveal ----------
+// Painting bristles frame by frame moves the brush in uneven jumps, and some frames
+// cost far more than others. Instead, a stroke is painted once onto its own layer,
+// then revealed through a clip that follows the brush along its centreline. The
+// clip moves by fractions of a sample, so the brush glides at any frame rate and
+// every frame costs the same.
+
+/** Paint a whole stroke onto a new width x height layer, under transform m = [a, b, c, d, e, f]. */
+export function strokeLayer(s, width, height, m) {
+  const c = document.createElement("canvas");
+  c.width = width; c.height = height;
+  const x = c.getContext("2d");
+  x.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+  paintRange(x, s, 1, s.n);
+  return c;
+}
+
+/**
+ * The same layers as strokeLayer, painted a slice at a time so the work can be
+ * spread over frames or idle time instead of freezing the page. step(ms) paints
+ * for about ms milliseconds and returns true once every layer is finished.
+ */
+export function layerPainter(strokes, width, height, m) {
+  const layers = strokes.map(() => {
+    const c = document.createElement("canvas");
+    c.width = width; c.height = height;
+    c.getContext("2d").setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+    return c;
+  });
+  // a few bristles at a time: each is its own line, so the slices join without a seam
+  let si = 0, at = 0;
+  return {
+    layers,
+    get done() { return si >= strokes.length; },
+    step(ms = Infinity) {
+      const t0 = performance.now();
+      while (si < strokes.length) {
+        const s = strokes[si];
+        paintRange(layers[si].getContext("2d"), s, 1, s.n, at, at + 4);
+        at += 4;
+        if (at >= s.bristles.length) { si++; at = 0; }
+        if (performance.now() - t0 >= ms) break;
+      }
+      return si >= strokes.length;
+    },
+  };
+}
+
+/**
+ * Clip ctx to the part of stroke `s` the brush has covered at fraction f (0..1),
+ * with a rounded front like the belly of a brush. Build it under the stroke's own
+ * transform; the clip then holds through any later setTransform.
+ */
+export function clipStroke(ctx, s, f, margin = 1) {
+  const end = Math.max(0, Math.min(1, f)) * (s.n - 1);
+  const j = Math.floor(end), fr = end - j;
+  const L = [], R = [];
+  const push = (x, y, nx, ny, w) => { L.push([x + nx * w, y + ny * w]); R.push([x - nx * w, y - ny * w]); };
+  for (let i = 0; i <= j; i++) push(s.c[i][0], s.c[i][1], s.nx[i], s.ny[i], s.W[i] * margin);
+  if (j < s.n - 1 && fr > 0) {
+    const a = s.c[j], b = s.c[j + 1];
+    push(a[0] + (b[0] - a[0]) * fr, a[1] + (b[1] - a[1]) * fr,
+      s.nx[j] + (s.nx[j + 1] - s.nx[j]) * fr, s.ny[j] + (s.ny[j + 1] - s.ny[j]) * fr,
+      (s.W[j] + (s.W[j + 1] - s.W[j]) * fr) * margin);
+  }
+  // Half circle from one side of the stroke round to the other. With the normal
+  // n = (-ty, tx), turning the centre-to-side vector u by (uy, -ux) points forward
+  // from the L side and backward from the R side.
+  const cap = (from, other) => {
+    const cx = (from[0] + other[0]) / 2, cy = (from[1] + other[1]) / 2;
+    const ux = from[0] - cx, uy = from[1] - cy;
+    for (let k = 1; k < 12; k++) {
+      const a = (k / 12) * Math.PI, co = Math.cos(a), si = Math.sin(a);
+      ctx.lineTo(cx + ux * co + uy * si, cy + uy * co - ux * si);
+    }
+  };
+  const last = L.length - 1;
+  ctx.beginPath();
+  ctx.moveTo(L[0][0], L[0][1]);
+  for (let i = 1; i <= last; i++) ctx.lineTo(L[i][0], L[i][1]);
+  cap(L[last], R[last]);                             // the front, L to R
+  for (let i = last; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+  cap(R[0], L[0]);                                   // the back, round the press, R to L
+  ctx.closePath();
+  ctx.clip();
+}
+
+/** Draw `layer` (device pixels, identity transform) revealed up to fraction f of stroke s. */
+export function revealStroke(ctx, layer, s, f, m, margin = 1) {
+  if (f <= 0) return;
+  ctx.save();
+  if (f < 1) {
+    ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+    clipStroke(ctx, s, f, margin);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(layer, 0, 0);
+  ctx.restore();
 }
 
 // ---------- splatter: ink flung from a loaded brush ----------

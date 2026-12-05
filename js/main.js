@@ -1,5 +1,6 @@
 import { createMark } from "./mark.js";
-import { buildStroke, paintRange, brushEase, rng } from "./brush.js";
+import { buildStroke, brushEase, rng, strokeLayer, layerPainter, revealStroke } from "./brush.js";
+import { smoothScroll } from "./smooth.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -7,6 +8,10 @@ const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const range = (v, a, b) => clamp((v - a) / (b - a));
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+// frame-rate independent easing toward a target (the same feel at 60 Hz and 120 Hz)
+const damp = (a, b, lambda, dt) => lerp(a, b, 1 - Math.exp(-lambda * dt));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 400));
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const finePointer = matchMedia("(hover: hover) and (pointer: fine)").matches;
 const DPR = () => Math.min(2, window.devicePixelRatio || 1);
@@ -14,6 +19,13 @@ const DPR = () => Math.min(2, window.devicePixelRatio || 1);
 let vw = innerWidth, vh = innerHeight;
 const tickers = new Set();          // per-frame callbacks
 const resizers = new Set();
+// heavy painting elsewhere on the page waits for the intro, so the mark is drawn without a stutter
+let introDone;
+const introFinished = new Promise((r) => (introDone = r));
+
+// inertia scrolling for wheels and trackpads; it ticks first, so every scene reads the new position
+const smooth = reduce ? null : smoothScroll();
+if (smooth) { smooth.lock(true); tickers.add((dt) => smooth.tick(dt)); }
 
 /* ----------------------------------------------------------------------------
    fonts (the seal needs its kanji before it is painted)
@@ -33,7 +45,6 @@ async function intro() {
   const loader = $("#loader");
   const count = $("#loaderCount");
   const bar = $("#loaderBar");
-  const loaderMark = $("#loaderMark");
   const heroMark = $("#heroMark");
   const seen = sessionStorage.getItem("zk-seen") === "1";
   const deepLink = location.hash && location.hash !== "#top" && document.querySelector(location.hash);
@@ -48,18 +59,28 @@ async function intro() {
   $("#loaderSkip").addEventListener("click", skip);
   addEventListener("keydown", onKey);
 
+  // The mark is painted in place, in the hero itself: nothing moves or swaps
+  // canvases, so there is no jump at the hand-off. Its strokes are painted ahead,
+  // a slice per frame, while the counter runs.
+  const heroSize = heroMark.parentElement.getBoundingClientRect().width;
+  const mark = createMark(heroMark, { size: heroSize });
+  const animate = !(deepLink || reduce);
+
   // the counter: real load progress, but never faster than a calm minimum
-  const minDur = deepLink || reduce ? 300 : seen ? 650 : 1700;
+  const minDur = deepLink || reduce ? 300 : seen ? 600 : 1300;
   let loaded = 0;
   const tasks = [fontsReady, new Promise((r) => (document.readyState === "complete" ? r() : addEventListener("load", r, { once: true })))];
+  if (animate) tasks.push(mark.prepare());
   tasks.forEach((t) => t.then(() => (loaded += 1 / tasks.length)));
   const t0 = performance.now();
   await new Promise((resolve) => {
-    let shown = 0;
+    let shown = 0, last = t0;
     (function frame(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
       const timeP = clamp((now - t0) / minDur);
       const target = skipped ? 1 : Math.min(easeOut(timeP), 0.12 + loaded * 0.88);
-      shown += (target - shown) * (skipped ? 1 : 0.14);
+      shown = skipped ? 1 : damp(shown, target, 9, dt);
       if (target >= 1 && shown > 0.995) shown = 1;
       count.textContent = String(Math.round(shown * 100)).padStart(3, "0");
       bar.style.transform = `scaleX(${shown})`;
@@ -69,43 +90,37 @@ async function intro() {
   });
 
   await fontsReady;
-  const size = loaderMark.parentElement.getBoundingClientRect().width;
-  const mark = createMark(loaderMark, { size });
-  loader.classList.add("is-painting");
+  splitIntro();
 
-  if (deepLink || reduce || skipped) {
-    mark.paintAll();
-  } else {
-    await Promise.race([mark.play({ speed: seen ? 1.7 : 1 }), skipP]);
-    if (skipped) mark.paintAll();
-    await new Promise((r) => setTimeout(r, skipped ? 0 : seen ? 150 : 380));
-  }
-
-  // paint the hero's own copy, then fly the loader's mark onto it
-  const heroSize = heroMark.parentElement.getBoundingClientRect().width;
-  createMark(heroMark, { size: heroSize }).paintAll();
-  heroMark.style.opacity = "0";
-
-  const from = loaderMark.getBoundingClientRect();
-  const to = heroMark.getBoundingClientRect();
-  const s = to.width / from.width;
-  const flyMs = deepLink || reduce ? 0 : 1150;
-  loaderMark.style.transition = `transform ${flyMs}ms cubic-bezier(.76,0,.24,1)`;
-  loader.style.transition = `background-color ${flyMs * 0.8}ms ease, opacity .6s ease ${flyMs}ms, visibility 0s linear ${flyMs + 600}ms`;
-  requestAnimationFrame(() => {
-    loaderMark.style.transform = `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${s})`;
-    loader.style.backgroundColor = "rgba(241,237,228,0)";
-    loader.classList.add("is-flying");
+  const instant = !animate || skipped;
+  const ready = () => {
+    if (document.body.classList.contains("is-ready")) return;
     document.body.classList.remove("is-loading");
     document.body.classList.add("is-ready");
-  });
-  await new Promise((r) => setTimeout(r, flyMs + 20));
-  removeEventListener("keydown", onKey);
-  heroMark.style.opacity = "1";
+    smooth && smooth.lock(false);
+  };
+
+  // the counter slides away and the loader lifts as the first stroke begins:
+  // the brush starts slowly, so it is just finding its pace as the paper clears
+  loader.classList.add("is-leaving");
+  await wait(instant ? 0 : 150);
   loader.classList.add("is-done");
   setTimeout(() => loader.remove(), 900);
   sessionStorage.setItem("zk-seen", "1");
+
+  if (instant) {
+    mark.paintAll();
+    ready();
+  } else {
+    // the page comes in around the mark as the ensō is drawn
+    const playing = mark.play({ speed: seen ? 1.6 : 1, onStroke: (i) => i === 4 && ready() });
+    await Promise.race([playing, skipP]);
+    if (skipped) mark.paintAll();
+    ready();
+  }
+  removeEventListener("keydown", onKey);
   if (deepLink) deepLink.scrollIntoView();
+  introDone();
 
   // keep the hero mark crisp on resize
   let lastSize = heroSize;
@@ -113,6 +128,11 @@ async function intro() {
     const ns = heroMark.parentElement.getBoundingClientRect().width;
     if (Math.abs(ns - lastSize) > 8) { lastSize = ns; createMark(heroMark, { size: ns }).paintAll(); }
   });
+}
+
+// the hero's wordmark and line come in with the same line reveal as the rest of the text
+function splitIntro() {
+  $$("[data-intro-split]").forEach((el) => { splitWords(el, "w"); lineDelays(el); });
 }
 
 /* ----------------------------------------------------------------------------
@@ -130,9 +150,11 @@ function navAndTheme() {
   const nav = $(".nav");
   const prog = $("#navProgress");
   const themed = $$("[data-theme]").filter((el) => el !== document.body);
-  let lastY = scrollY;
+  let lastY = scrollY, checkedY = -1;
   tickers.add(() => {
     const y = scrollY;
+    if (y === checkedY) return;            // nothing moved: skip the layout reads
+    checkedY = y;
     const line = 40;
     let theme = "light";
     for (const el of themed) {
@@ -183,29 +205,87 @@ function splitWords(el, cls) {
   walk(el);
 }
 
+// number each word by the line it sits on (--l) and its place in that line (--k),
+// so a paragraph rises line by line rather than all at once or word by word
+function lineDelays(el) {
+  let top = null, line = -1, k = 0;
+  $$(".w", el).forEach((w) => {
+    const t = w.offsetTop;
+    if (top === null || Math.abs(t - top) > 4) { line++; k = 0; top = t; }
+    const inner = w.firstChild;
+    inner.style.setProperty("--l", line);
+    inner.style.setProperty("--k", k++);
+  });
+}
+
 function reveals() {
-  $$("[data-split]").forEach((el) => splitWords(el, "w"));
+  const split = $$("[data-split]");
+  split.forEach((el) => splitWords(el, "w"));
+  const regroup = () => split.forEach(lineDelays);
+  fontsReady.then(regroup);
+  resizers.add(regroup);
+
+  // things that arrive together are staggered a little, in reading order
   const io = new IntersectionObserver((entries) => {
+    let n = 0;
     entries.forEach((e) => {
-      if (e.isIntersecting) { e.target.classList.add("is-in"); io.unobserve(e.target); }
+      if (!e.isIntersecting) return;
+      const el = e.target;
+      if (!el.style.getPropertyValue("--d")) el.style.setProperty("--d", `${Math.min(n, 5) * 0.09}s`);
+      n++;
+      el.classList.add("is-in");
+      io.unobserve(el);
     });
   }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
   $$("[data-reveal], [data-split]").forEach((el) => io.observe(el));
 
+  // the statement inks in word by word as it scrolls; each word fades continuously
   $$("[data-scrub-words]").forEach((el) => {
     splitWords(el, "sw");
     const words = $$(".sw", el);
-    let lit = -1;
+    const shown = words.map(() => -1);
     tickers.add(() => {
       const r = el.getBoundingClientRect();
       if (r.bottom < -50 || r.top > vh + 50) return;
       const p = clamp((vh * 0.88 - r.top) / (r.height + vh * 0.42));
-      const n = Math.round(p * words.length * 1.08);
-      if (n !== lit) {
-        words.forEach((w, i) => w.classList.toggle("on", i < n));
-        lit = n;
-      }
+      const pos = p * (words.length + 3) * 1.05;
+      words.forEach((w, i) => {
+        const o = Math.round(clamp((pos - i) / 3) * 100) / 100;   // a soft edge, three words wide
+        if (o !== shown[i]) { shown[i] = o; w.style.opacity = 0.14 + 0.86 * o; }
+      });
     });
+  });
+}
+
+// as the hero scrolls away, the mark drifts up more slowly than the page and fades
+function heroOut() {
+  if (reduce) return;
+  const center = $(".hero__center");
+  const foot = $(".hero__foot");
+  let last = -1;
+  tickers.add(() => {
+    const p = clamp(scrollY / vh);
+    if (p === last) return;
+    last = p;
+    if (p >= 1) return;
+    center.style.transform = `translate3d(0,${p * vh * 0.28}px,0) scale(${1 - p * 0.06})`;
+    center.style.opacity = 1 - p * 0.9;
+    foot.style.opacity = 1 - clamp(p * 3);
+  });
+}
+
+// in-page links glide there with the same easing as the wheel
+function anchors() {
+  if (!smooth) return;
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest('a[href^="#"]');
+    if (!a || a.classList.contains("skip") || e.metaKey || e.ctrlKey) return;
+    const id = a.getAttribute("href");
+    const el = id === "#top" ? document.body : id.length > 1 && document.querySelector(id);
+    if (!el) return;
+    e.preventDefault();
+    smooth.to(id === "#top" ? 0 : el.getBoundingClientRect().top + scrollY);
+    history.replaceState(null, "", id === "#top" ? location.pathname : id);
   });
 }
 
@@ -216,7 +296,7 @@ function brushRules() {
   $$("canvas[data-brush]").forEach((cv, idx) => {
     const underline = cv.dataset.brush === "underline";
     const ctx = cv.getContext("2d");
-    let stroke, w, h, d, painted = 0, playing = false;
+    let stroke, layer, m, w, h, d, raf = 0;
     const build = () => {
       d = DPR(); w = cv.clientWidth; h = cv.clientHeight;
       cv.width = w * d; cv.height = h * d;
@@ -232,32 +312,33 @@ function brushRules() {
         dry: underline ? 0.97 : 0.9, dryStart: underline ? 0.35 : 0.45,
         profile: [[0, 1.2], [0.05, 1], [0.6, 0.9], [0.9, 0.55], [1, 0.15]],
       });
+      m = [d, 0, 0, d, 0, 0];
+      layer = strokeLayer(stroke, cv.width, cv.height, m);
     };
-    const play = (dur = 1.1) => {
-      if (playing) return;
-      playing = true;
-      ctx.setTransform(d, 0, 0, d, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      painted = 1;
+    // painted once onto a layer, then revealed along the brush path every frame
+    const draw = (f) => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      revealStroke(ctx, layer, stroke, f, m);
+    };
+    const play = (dur = 1.3) => {
+      cancelAnimationFrame(raf);
+      if (reduce || dur < 0.05) { draw(1); return; }
       const start = performance.now();
       const f = (now) => {
-        const p = reduce ? 1 : clamp((now - start) / (dur * 1000));
-        const upto = Math.max(2, Math.round(brushEase(p) * stroke.n));
-        ctx.setTransform(d, 0, 0, d, 0, 0);
-        paintRange(ctx, stroke, painted, upto);
-        painted = upto;
-        if (p < 1) requestAnimationFrame(f);
-        else playing = false;
+        const p = clamp((now - start) / (dur * 1000));
+        draw(brushEase(p));
+        if (p < 1) raf = requestAnimationFrame(f);
       };
-      requestAnimationFrame(f);
+      raf = requestAnimationFrame(f);
     };
     build();
     let shown = false;
     new IntersectionObserver(([e], o) => {
       if (e.isIntersecting) { shown = true; play(); o.disconnect(); }
     }, { threshold: 0.6 }).observe(cv);
-    resizers.add(() => { build(); if (shown) { playing = false; play(0.01); } });
-    if (underline) cv.closest("a").addEventListener("mouseenter", () => play(0.7));
+    resizers.add(() => { build(); if (shown) play(0); });
+    if (underline) cv.closest("a").addEventListener("mouseenter", () => play(0.8));
   });
 }
 
@@ -276,7 +357,7 @@ function fallScene() {
   let fruit, neon, glow;          // offscreen layers
   let fruitBit, neonBit, glowBit; // the same, with the bite taken out
   const BITES = [[812, 480, 74], [828, 552, 80], [806, 628, 68]];
-  let strokes = [], paintStart = -1, paintDone = false, painted = [];
+  let strokes = [], strokeLayers = null, paintStart = -1, paintDone = false;
   let shakeT = 0, wasBitten = false;
   let cracks = [];
   let active = false;
@@ -319,10 +400,29 @@ function fallScene() {
     fruit = mkLayer(); neon = mkLayer(); glow = mkLayer();
     fruitBit = mkLayer(); neonBit = mkLayer(); glowBit = mkLayer();
     strokes = fruitDefs().map((def) => buildStroke({ ...def, step: 2.2 }));
-    painted = strokes.map(() => 1);
+    strokeLayers = null; painter = null;
     // repaint what was already there
     if (paintStart >= 0) { const done = paintDone; paintDone = false; paintFruit(done ? 99 : (performance.now() - paintStart) / 1000); }
     buildCracks();
+  }
+
+  // the fruit's strokes, each painted once onto its own layer and revealed along the
+  // brush path while the fruit is painted; let go of once it is finished
+  const fruitM = () => { const s = k() * d; return [s, 0, 0, s, F * d * 0.1, F * d * 0.1]; };
+  let painter = null;             // the layers, painted a slice at a time in idle moments
+  function ensureLayers() {
+    if (strokeLayers || paintDone) return;
+    if (!painter) painter = layerPainter(strokes, fruit.width, fruit.height, fruitM());
+    painter.step();
+    strokeLayers = painter.layers; painter = null;
+  }
+  function layersInIdle() {
+    introFinished.then(() => idle(function slice(dl) {
+      if (strokeLayers || paintDone) return;
+      if (!painter) painter = layerPainter(strokes, fruit.width, fruit.height, fruitM());
+      if (painter.step(Math.max(4, dl && dl.timeRemaining ? dl.timeRemaining() - 2 : 0))) { strokeLayers = painter.layers; painter = null; }
+      else idle(slice);
+    }));
   }
 
   function washFruit() {
@@ -341,18 +441,19 @@ function fallScene() {
 
   // paint the fruit up to `el` seconds into its animation
   function paintFruit(el) {
+    ensureLayers();
     const c = fruit.getContext("2d");
-    const s = k() * d;
-    if (painted.every((p) => p === 1)) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, fruit.width, fruit.height); washFruit(); }
-    c.setTransform(s, 0, 0, s, F * d * 0.1, F * d * 0.1);
+    const m = fruitM();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, fruit.width, fruit.height);
+    washFruit();
     let t = 0;
     strokes.forEach((st, i) => {
       const p = clamp((el - t) / durs[i]);
       t += durs[i] + 0.06;
-      const upto = Math.max(1, Math.round(brushEase(p) * st.n));
-      if (upto > painted[i]) { paintRange(c, st, painted[i], upto); painted[i] = upto; }
+      revealStroke(c, strokeLayers[i], st, brushEase(p), m);
     });
-    if (el >= t) { paintDone = true; buildNeon(); }
+    if (el >= t) { paintDone = true; strokeLayers = null; buildNeon(); }
   }
 
   function buildNeon() {
@@ -396,9 +497,9 @@ function fallScene() {
 
   function resetFruit() {
     paintStart = -1; paintDone = false;
-    painted = strokes.map(() => 1);
     fruit.getContext("2d").setTransform(1, 0, 0, 1, 0, 0);
     fruit.getContext("2d").clearRect(0, 0, fruit.width, fruit.height);
+    layersInIdle();
   }
 
   // fruit centre and the bite point in screen space
@@ -546,7 +647,8 @@ function fallScene() {
   }
 
   size();
-  resizers.add(size);
+  resizers.add(() => { size(); layersInIdle(); });
+  layersInIdle();                  // ready before the reader arrives, so starting to paint costs nothing
   new IntersectionObserver(([e]) => (active = e.isIntersecting), { rootMargin: "10% 0px" }).observe(sec);
 
   tickers.add((dt) => {
@@ -778,9 +880,9 @@ function workPreview() {
     row.addEventListener("mouseleave", () => { on = false; box.classList.remove("is-on"); });
   });
   addEventListener("pointermove", (e) => { tx = e.clientX + 200; ty = e.clientY; });
-  tickers.add(() => {
+  tickers.add((dt) => {
     if (!on && !box.classList.contains("is-on")) return;
-    x = lerp(x || tx, tx, 0.14); y = lerp(y || ty, ty, 0.14);
+    x = damp(x || tx, tx, 9, dt); y = damp(y || ty, ty, 9, dt);
     const rot = clamp((tx - x) / 60, -1, 1) * 6;
     box.style.left = `${Math.min(x, vw - 190)}px`;
     box.style.top = `${y}px`;
@@ -812,7 +914,7 @@ function marquees() {
       lastY = scrollY;
       if (!visible) return;
       const target = hover ? 0 : 40 + Math.min(600, Math.abs(sv) * 14);
-      speed = lerp(speed, target, 0.06);
+      speed = damp(speed, target, 3.6, dt);
       const half = track.scrollWidth / 2;
       x -= dir * speed * dt;
       if (x <= -half) x += half;
@@ -827,7 +929,7 @@ function lightbox() {
   const img = $("img", lb);
   const close = $(".lightbox__close", lb);
   let opener = null;
-  const hide = () => { lb.hidden = true; img.src = ""; opener && opener.focus(); };
+  const hide = () => { lb.hidden = true; img.src = ""; smooth && smooth.lock(false); opener && opener.focus(); };
   document.addEventListener("click", (e) => {
     const shot = e.target.closest(".shot");
     if (!shot) return;
@@ -835,6 +937,7 @@ function lightbox() {
     img.src = shot.dataset.full;
     img.alt = $("img", shot).alt;
     lb.hidden = false;
+    smooth && smooth.lock(true);
     close.focus();
   });
   lb.addEventListener("click", (e) => { if (e.target !== img) hide(); });
@@ -857,7 +960,7 @@ function cursor() {
 
   const LIFE = 0.55;                       // seconds a point of the stroke lasts
   const pts = [];
-  let x = -100, y = -100, clock = 0;
+  let x = -100, y = -100, dx = 0, dy = 0, clock = 0, drawn = false;
   addEventListener("pointermove", (e) => {
     x = e.clientX; y = e.clientY;
     const last = pts[pts.length - 1];
@@ -868,11 +971,13 @@ function cursor() {
 
   tickers.add((dt) => {
     clock += dt;
-    dot.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+    if (x !== dx || y !== dy) { dx = x; dy = y; dot.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`; }
     while (pts.length && clock - pts[0].t > LIFE) pts.shift();
+    if (pts.length < 3 && !drawn) return;       // nothing on the canvas and nothing to draw
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
-    if (pts.length < 3) return;
+    drawn = pts.length >= 3;
+    if (!drawn) return;
 
     const dark = document.body.dataset.theme === "dark";
     const ink = dark ? "233,242,247" : "14,14,16";
@@ -939,9 +1044,11 @@ addEventListener("resize", () => {
 
 $("#year").textContent = new Date().getFullYear();
 reveals();
+heroOut();
+anchors();
+fallScene();          // before navAndTheme: the fall sets its own theme, which the nav then reads
 navAndTheme();
 brushRules();
-fallScene();
 embers();
 stages();
 counters();

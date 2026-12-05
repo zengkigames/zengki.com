@@ -17,9 +17,9 @@ python3 -m http.server 8765
 
 | Section | What happens |
 |---|---|
-| **Loader** | A minimal counter (000 to 100), then the mark is painted live: the Z in three brush strokes, the ensō around it, and the vermilion seal 禅気. The painted mark then flies into the hero. Skip with the button, Esc, Space or Enter. Later visits in the same session run faster. |
-| **Hero** | The mark, a full-width ZENGKI wordmark and 夢を形に (*yume o katachi ni*, "giving dreams a form").  |
-| **Studio** | The statement fills in word by word as you scroll, a brush stroke is painted underneath, then the three tenets. |
+| **Loader** | A minimal counter (000 to 100). The counter slides away and the mark is painted live, in place in the hero: the Z in three brush strokes, the ensō around it, and the vermilion seal 禅気 pressed down last. The page comes in around it while the ensō is drawn. Skip with the button, Esc, Space or Enter. Later visits in the same session run faster. |
+| **Hero** | Minimal: the mark, a small ZENGKI GAMES wordmark and one line, 夢を形に (*yume o katachi ni*, "giving dreams a form") down the right edge, and quiet captions along the bottom. As you scroll away, the mark drifts up more slowly than the page and fades. |
+| **Studio** | The statement inks in word by word as you scroll (each word fades in continuously), a brush stroke is painted underneath, then the three tenets. |
 | **Work** | The games list. Hovering a row shows a floating preview. |
 | **The fall** | A pinned scroll scene. An ink fruit is painted, *a delight to the eyes* (Gen 3:6), and bitten. After a white flash, the brushwork re-inks in neon, crimson cracks run out from the bite and a synthwave grid rises: *Then the eyes of both were opened* (Gen 3:7). This is the game's own idea: the neon is what the world looks like after the fall. |
 | **Ashes to Light** | Key art from the title screen, the Day Dial gem, *Cast out of Eden. Carried into the light.*, and ash-grey particles that turn gold as they rise. |
@@ -27,9 +27,11 @@ python3 -m http.server 8765
 | **Gallery** | Two marquees of real in-game captures that speed up with scroll and pause on hover. Click a shot to open it full size. |
 | **Ascent and contact** | The night fades to gold and back to paper: *From ashes, light.* The page ends on the Contact section (the nav's Contact link jumps here): a large **@zengkigames** link to Instagram, with a brush underline that repaints on hover. |
 
+**Motion.** Mouse-wheel and trackpad scrolling has inertia (`js/smooth.js`): the page keeps its native scroll, so sticky sections, the scrollbar, keyboard and touch scrolling all behave normally; only wheel input is eased, and in-page links glide to their section. Text arrives line by line: each word sits in a mask and slides up into it, and the words of one line share a delay. Every brush stroke (the mark, the studio rule, the contact underline, the fruit) is painted once onto its own layer and then revealed along the brush path, so the brush glides at any frame rate instead of jumping between frames. That painting is heavy, so it is done a few bristles at a time: the mark's while the loader counts, the fruit's in idle moments after the intro. The mark's animation also keeps its own clock, so if the page is busy for a moment the brush slows down instead of skipping ahead.
+
 **Cursor.** On a mouse or trackpad, the cursor is a plain dot (black on paper, paper-white on the neon sections). Moving it leaves a faint brush stroke that thins where the hand moves fast and fades within about half a second.
 
-`prefers-reduced-motion` is respected: the loader shows the finished mark, the marquees become plain scrollers, and the flash, shake, grain and custom cursor are turned off.
+`prefers-reduced-motion` is respected: the loader shows the finished mark, inertia scrolling is off, the marquees become plain scrollers, and the flash, shake, grain and custom cursor are turned off.
 
 ## Files
 
@@ -38,7 +40,8 @@ index.html
 css/site.css
 js/brush.js     bristle brush engine (wet core, ragged edges, dry-brush streaks)
 js/mark.js      the Zengki mark: Z + ensō + seal, painted live or all at once
-js/main.js      loader, scroll scenes, particles, interactions
+js/smooth.js    inertia scrolling for wheels and trackpads, and gliding in-page links
+js/main.js      loader, scroll scenes, text reveals, particles, interactions
 assets/brand/   favicon, touch icon, social card, logo PNGs (ink and paper colours)
 assets/games/ashes-to-light/   screenshots (full and -sm), hero crop, Day Dial gem
 tools/mark.html render the mark at any size (?size=1024&bg=paper|ink|none&seal=0&ink=%23hex)
