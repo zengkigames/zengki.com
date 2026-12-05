@@ -18,10 +18,10 @@ python3 -m http.server 8765
 | Section | What happens |
 |---|---|
 | **Loader** | A minimal counter (000 to 100). The counter slides away and the mark is painted live, in place in the hero: the Z in three brush strokes, the ensō around it, and the vermilion seal 禅気 pressed down last. The page comes in around it while the ensō is drawn. Skip with the button, Esc, Space or Enter. Later visits in the same session run faster. |
-| **Hero** | Minimal: the mark, a small ZENGKI GAMES wordmark and one line, 夢を形に (*yume o katachi ni*, "giving dreams a form") down the right edge, and quiet captions along the bottom. As you scroll away, the mark drifts up more slowly than the page and fades. |
-| **Studio** | The statement inks in word by word as you scroll (each word fades in continuously), a brush stroke is painted underneath, then the three tenets. |
-| **Work** | The games list. Hovering a row shows a floating preview. |
-| **The fall** | A pinned scroll scene. An ink fruit is painted, *a delight to the eyes* (Gen 3:6), and bitten. After a white flash, the brushwork re-inks in neon, crimson cracks run out from the bite and a synthwave grid rises: *Then the eyes of both were opened* (Gen 3:7). This is the game's own idea: the neon is what the world looks like after the fall. |
+| **Hero** | Minimal: the mark, a small ZENGKI GAMES wordmark and one line, 夢を形に (*yume o katachi ni*, "giving dreams a form") down the right edge, and quiet captions along the bottom. As you scroll away, the mark drifts up more slowly than the page and fades. With a mouse, the scene leans in 3D like a drifting camera: the mark tilts, and the text and faint ink motes shift by different amounts. On touch screens it drifts on its own. |
+| **Studio** | On the left, a small manifesto that inks in word by word (each word fades in continuously) as you scroll, a short brush stroke under it, then the three tenets in small type. |
+| **Work** | A quiet games list. Hovering a row draws a line under it and shows a floating preview. |
+| **The fall** | A long pinned scroll scene (eased, so fast scrolling glides instead of jumping). An ink fruit is painted, *a delight to the eyes* (Gen 3:6), and bitten. After a soft bloom of light, the brushwork re-inks in neon, crimson cracks run out from the bite and a synthwave grid rises: *Then the eyes of both were opened* (Gen 3:7). This is the game's own idea: the neon is what the world looks like after the fall. |
 | **Ashes to Light** | Key art from the title screen, the Day Dial gem, *Cast out of Eden. Carried into the light.*, and ash-grey particles that turn gold as they rise. |
 | **Story, seven stages, survivors, the run** | The stages scroll sideways while you scroll down. Each card has its own palette, glyph, quest and boss. Sheol's boss and the ending are left out on purpose. |
 | **Gallery** | Two marquees of real in-game captures that speed up with scroll and pause on hover. Click a shot to open it full size. |
@@ -29,9 +29,11 @@ python3 -m http.server 8765
 
 **Motion.** Mouse-wheel and trackpad scrolling has inertia (`js/smooth.js`): the page keeps its native scroll, so sticky sections, the scrollbar, keyboard and touch scrolling all behave normally; only wheel input is eased, and in-page links glide to their section. Text arrives line by line: each word sits in a mask and slides up into it, and the words of one line share a delay. Every brush stroke (the mark, the studio rule, the contact underline, the fruit) is painted once onto its own layer and then revealed along the brush path, so the brush glides at any frame rate instead of jumping between frames. That painting is heavy, so it is done a few bristles at a time: the mark's while the loader counts, the fruit's in idle moments after the intro. The mark's animation also keeps its own clock, so if the page is busy for a moment the brush slows down instead of skipping ahead.
 
-**Cursor.** On a mouse or trackpad, the cursor is a plain dot (black on paper, paper-white on the neon sections). Moving it leaves a faint brush stroke that thins where the hand moves fast and fades within about half a second.
+The mouse pointer is the normal one. Scrolled back to the very top, the address drops its `#section`, so refreshing there starts at the top.
 
-`prefers-reduced-motion` is respected: the loader shows the finished mark, inertia scrolling is off, the marquees become plain scrollers, and the flash, shake, grain and custom cursor are turned off.
+**Sound.** The *Sound: Off* toggle at the bottom left starts an ambient score generated live in the browser by `js/sound.js`, with no audio files: a guzheng-like plucked string (Karplus–Strong), a breathy bamboo flute, a low drone and wind, in a long reverb, wandering over a pentatonic scale. On paper it plays in the gong mode on C; after the fall it moves to the darker yu mode on A, lower and with more reverb. Links give a soft wooden tick on hover while sound is on. It is off by default; turning it on is remembered for the visit.
+
+`prefers-reduced-motion` is respected: the loader shows the finished mark, inertia scrolling and the hero's mouse depth are off, the marquees become plain scrollers, and the flash, shake and grain are turned down or off.
 
 ## Files
 
@@ -41,7 +43,8 @@ css/site.css
 js/brush.js     bristle brush engine (wet core, ragged edges, dry-brush streaks)
 js/mark.js      the Zengki mark: Z + ensō + seal, painted live or all at once
 js/smooth.js    inertia scrolling for wheels and trackpads, and gliding in-page links
-js/main.js      loader, scroll scenes, text reveals, particles, interactions
+js/main.js      loader, hero depth, scroll scenes, text reveals, particles, interactions
+js/sound.js     the generative ambient score and hover ticks
 assets/brand/   favicon, touch icon, social card, logo PNGs (ink and paper colours)
 assets/games/ashes-to-light/   screenshots (full and -sm), hero crop, Day Dial gem
 tools/mark.html render the mark at any size (?size=1024&bg=paper|ink|none&seal=0&ink=%23hex)

@@ -1,6 +1,7 @@
 import { createMark } from "./mark.js";
 import { buildStroke, brushEase, rng, strokeLayer, layerPainter, revealStroke } from "./brush.js";
 import { smoothScroll } from "./smooth.js";
+import { createSound } from "./sound.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -12,6 +13,7 @@ const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 const damp = (a, b, lambda, dt) => lerp(a, b, 1 - Math.exp(-lambda * dt));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 400));
+const smoothstep = (t) => t * t * (3 - 2 * t);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const finePointer = matchMedia("(hover: hover) and (pointer: fine)").matches;
 const DPR = () => Math.min(2, window.devicePixelRatio || 1);
@@ -161,7 +163,10 @@ function navAndTheme() {
       const r = el.getBoundingClientRect();
       if (r.top <= line && r.bottom > line) { theme = el.dataset.theme; break; }
     }
-    if (document.body.dataset.theme !== theme) document.body.dataset.theme = theme;
+    if (document.body.dataset.theme !== theme) {
+      document.body.dataset.theme = theme;
+      sound.setMood(theme === "dark");
+    }
     const max = document.documentElement.scrollHeight - vh;
     prog.style.transform = `scaleX(${max > 0 ? y / max : 0})`;
     if (Math.abs(y - lastY) > 6) {
@@ -274,6 +279,13 @@ function heroOut() {
   });
 }
 
+// back at the top, the address drops its #section, so a refresh there starts at the top
+function topUrl() {
+  introFinished.then(() => addEventListener("scroll", () => {
+    if (scrollY < 2 && location.hash) history.replaceState(null, "", location.pathname + location.search);
+  }, { passive: true }));
+}
+
 // in-page links glide there with the same easing as the wheel
 function anchors() {
   if (!smooth) return;
@@ -351,7 +363,7 @@ function fallScene() {
   const ctx = cv.getContext("2d");
   const caps = $$(".fall__cap", sec);
   const hint = $(".fall__hint", sec);
-  const capRanges = [[0.03, 0.2], [0.21, 0.38], [0.56, 0.84]];
+  const capRanges = [[0.02, 0.19], [0.2, 0.38], [0.6, 0.86]];
 
   let W, H, d, F;                 // viewport, dpr, fruit layer size (css px)
   let fruit, neon, glow;          // offscreen layers
@@ -362,6 +374,7 @@ function fallScene() {
   let cracks = [];
   let active = false;
   let time = 0;
+  let pS = 0;                     // scroll progress, eased so the scene glides
 
   const k = () => F / 1000;     // design space (1000) → fruit px
 
@@ -385,7 +398,8 @@ function fallScene() {
         profile: [[0, 0.3], [0.3, 1.1], [0.7, 0.9], [1, 0.1]] },
     ];
   }
-  const durs = [0.9, 0.85, 0.3, 0.55];
+  const durs = [1.5, 1.4, 0.55, 0.9];
+  const totalDur = durs.reduce((a, b) => a + b + 0.1, 0);
 
   function mkLayer() {
     const c = document.createElement("canvas");
@@ -450,7 +464,7 @@ function fallScene() {
     let t = 0;
     strokes.forEach((st, i) => {
       const p = clamp((el - t) / durs[i]);
-      t += durs[i] + 0.06;
+      t += durs[i] + 0.1;
       revealStroke(c, strokeLayers[i], st, brushEase(p), m);
     });
     if (el >= t) { paintDone = true; strokeLayers = null; buildNeon(); }
@@ -655,39 +669,52 @@ function fallScene() {
     if (!active) return;
     time += dt;
     const r = sec.getBoundingClientRect();
-    const p = clamp(-r.top / (r.height - H));
+    const pRaw = clamp(-r.top / (r.height - H));
+    // ease towards the real scroll position: fast flicks are absorbed, nothing jumps
+    pS = reduce ? pRaw : damp(pS, pRaw, 4.2, dt);
+    if (Math.abs(pS - pRaw) < 0.0004) pS = pRaw;
+    const p = pS;
 
-    // fruit painting is played in time, not scrubbed, so the brush keeps its rhythm
-    if (p > 0.015 && paintStart < 0) paintStart = performance.now();
-    if (p < 0.004 && paintStart >= 0 && r.top > -10) resetFruit();
-    if (paintStart >= 0 && !paintDone) paintFruit(reduce || p > 0.28 ? 99 : (performance.now() - paintStart) / 1000);
+    // the fruit starts painting as the section comes up the screen, and is
+    // played in time so the brush keeps its rhythm; scrolling on only hurries it
+    if (paintStart < 0 && r.top < H * 0.35) paintStart = performance.now();
+    if (paintStart >= 0 && r.top > H * 0.9) resetFruit();
+    if (paintStart >= 0 && !paintDone) {
+      const el = (performance.now() - paintStart) / 1000;
+      paintFruit(reduce ? 99 : Math.max(el, smoothstep(range(p, 0.02, 0.24)) * totalDur));
+    }
 
-    const bitten = p > 0.36;
-    if (bitten && !wasBitten && !reduce) shakeT = 0.45;
+    const bitten = p > 0.4;
+    if (bitten && !wasBitten && !reduce) shakeT = 0.7;
     wasBitten = bitten;
     shakeT = Math.max(0, shakeT - dt);
 
-    const flash = p < 0.4 ? 0 : p < 0.44 ? range(p, 0.4, 0.44) : 1 - range(p, 0.44, 0.54);
-    const dark = p >= 0.44;
+    // a soft bloom of light rather than a hard flash
+    const flash = smoothstep(range(p, 0.41, 0.47)) * (1 - smoothstep(range(p, 0.48, 0.62)));
+    const dark = p >= 0.475;
     sec.dataset.theme = dark ? "dark" : "light";
 
     ctx.setTransform(d, 0, 0, d, 0, 0);
-    if (shakeT > 0) ctx.translate((Math.random() - 0.5) * 14 * shakeT, (Math.random() - 0.5) * 14 * shakeT);
+    if (shakeT > 0) {
+      const a = Math.pow(shakeT / 0.7, 2) * 7;
+      ctx.translate(Math.sin(time * 61) * a, Math.cos(time * 47) * a);
+    }
     ctx.fillStyle = dark ? "#05070a" : "#f1ede4";
     ctx.fillRect(-20, -20, W + 40, H + 40);
 
-    const approach = 1 + range(p, 0.12, 0.38) * 0.06;
-    const away = range(p, 0.84, 1);
-    const scale = approach * (1 - away * 0.3);
+    const enter = smoothstep(range(r.top, H, H * 0.1));          // rises gently into place
+    const approach = 1 + smoothstep(range(p, 0.1, 0.42)) * 0.08;
+    const away = smoothstep(range(p, 0.86, 1));
+    const scale = (0.94 + 0.06 * enter) * approach * (1 - away * 0.28);
 
     const useBit = bitten && paintDone;
     if (!dark) {
       drawLayer(useBit ? fruitBit : fruit, scale, 1);
     } else {
-      const na = range(p, 0.44, 0.52) * (1 - away * 0.7);
-      drawSun(scale, range(p, 0.55, 0.75) * (1 - away * 0.5));
-      drawGrid(range(p, 0.6, 0.8));
-      drawCracks(range(p, 0.45, 0.74), 1 - range(p, 0.7, 0.95) * 0.75);
+      const na = smoothstep(range(p, 0.48, 0.58)) * (1 - away * 0.75);
+      drawSun(scale, smoothstep(range(p, 0.56, 0.78)) * (1 - away * 0.6));
+      drawGrid(smoothstep(range(p, 0.6, 0.84)) * (1 - away * 0.4));
+      drawCracks(smoothstep(range(p, 0.48, 0.8)), 1 - range(p, 0.74, 0.98) * 0.75);
       ctx.globalCompositeOperation = "lighter";
       drawLayer(glowBit, scale, na * 0.9);
       drawLayer(neonBit, scale, na);
@@ -697,15 +724,18 @@ function fallScene() {
 
     if (flash > 0) {
       ctx.setTransform(d, 0, 0, d, 0, 0);
-      ctx.fillStyle = `rgba(255,253,246,${reduce ? flash * 0.6 : flash})`;
+      // white at its peak, cooling to a teal haze as it lifts (so it never reads as grey)
+      const cool = dark ? 1 - flash : 0;
+      const col = [lerp(255, 70, cool), lerp(253, 200, cool), lerp(246, 220, cool)].map(Math.round);
+      ctx.fillStyle = `rgba(${col},${(reduce ? 0.6 : 0.96) * flash * (1 - cool * 0.55)})`;
       ctx.fillRect(0, 0, W, H);
     }
 
     caps.forEach((c, i) => {
       const [a, b] = capRanges[i];
-      const o = range(p, a, a + 0.04) * (1 - range(p, b - 0.04, b));
+      const o = smoothstep(range(p, a, a + 0.05)) * (1 - smoothstep(range(p, b - 0.05, b)));
       c.style.opacity = o;
-      c.style.transform = `translateY(${(1 - o) * 16}px)`;
+      c.style.transform = `translateY(${(1 - o) * 18}px)`;
     });
     hint.style.opacity = 1 - range(p, 0.01, 0.05);
   });
@@ -825,7 +855,7 @@ function stages() {
 }
 
 /* ----------------------------------------------------------------------------
-   counters, parallax, work previews, marquee, lightbox, cursor
+   counters, parallax, work previews, marquee, lightbox
 ---------------------------------------------------------------------------- */
 function counters() {
   const io = new IntersectionObserver((entries) => {
@@ -944,81 +974,103 @@ function lightbox() {
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !lb.hidden) hide(); });
 }
 
-// a plain dot; moving it leaves a faint brush stroke that fades like ink drying
-function cursor() {
-  if (!finePointer || reduce) return;
-  document.documentElement.classList.add("has-cursor");
-  document.body.classList.add("has-cursor");
-  const c = $(".cursor");
-  const dot = $(".cursor__dot");
-  const cv = $(".cursor-trail");
-  const ctx = cv.getContext("2d");
-  let d = 1;
-  const size = () => { d = DPR(); cv.width = innerWidth * d; cv.height = innerHeight * d; };
+/* ----------------------------------------------------------------------------
+   hero depth: the whole scene leans with the mouse, like a camera drifting
+---------------------------------------------------------------------------- */
+function heroDepth() {
+  if (reduce) return;
+  const hero = $(".hero");
+  const markWrap = $(".hero__mark-wrap");
+  const layers = [                       // element, depth (px of travel)
+    [$(".hero__title"), 10],
+    [$(".hero__meta"), 6],
+    [$(".hero__tag"), 18],
+    [$(".hero__vertical"), 26],
+    [$(".hero__scroll"), 12],
+  ];
+  const cv = $(".hero__motes");
+  const c2 = cv.getContext("2d");
+  let w, h, d;
+  const R = rng(9);
+  const motes = Array.from({ length: 70 }, () => ({
+    x: R(), y: R(), z: 0.15 + R() * 0.85, s: 0.6 + R() * 1.8, v: 0.004 + R() * 0.01, ph: R() * 6.28,
+  }));
+  const blots = Array.from({ length: 5 }, () => ({ x: R(), y: R(), z: 1.2 + R() * 0.8, r: 30 + R() * 70, ph: R() * 6.28 }));
+  const size = () => { d = DPR(); w = hero.clientWidth; h = hero.clientHeight; cv.width = w * d; cv.height = h * d; };
   size();
   resizers.add(size);
 
-  const LIFE = 0.55;                       // seconds a point of the stroke lasts
-  const pts = [];
-  let x = -100, y = -100, dx = 0, dy = 0, clock = 0, drawn = false;
-  addEventListener("pointermove", (e) => {
-    x = e.clientX; y = e.clientY;
-    const last = pts[pts.length - 1];
-    if (!last || Math.hypot(x - last.x, y - last.y) > 3) pts.push({ x, y, t: clock });
-  });
-  document.addEventListener("pointerover", (e) => c.classList.toggle("is-hover", !!e.target.closest("a, button")));
-  document.addEventListener("pointerleave", () => { x = y = -100; pts.length = 0; });
+  let tx = 0, ty = 0, mx = 0, my = 0, t = 0, sy = 0;
+  if (finePointer) {
+    addEventListener("pointermove", (e) => { tx = (e.clientX / vw) * 2 - 1; ty = (e.clientY / vh) * 2 - 1; });
+    document.addEventListener("pointerleave", () => { tx = ty = 0; });
+  }
 
   tickers.add((dt) => {
-    clock += dt;
-    if (x !== dx || y !== dy) { dx = x; dy = y; dot.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`; }
-    while (pts.length && clock - pts[0].t > LIFE) pts.shift();
-    if (pts.length < 3 && !drawn) return;       // nothing on the canvas and nothing to draw
-    ctx.setTransform(d, 0, 0, d, 0, 0);
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
-    drawn = pts.length >= 3;
-    if (!drawn) return;
+    t += dt;
+    if (!finePointer) { tx = Math.sin(t * 0.25) * 0.35; ty = Math.cos(t * 0.19) * 0.25; }   // slow drift on touch
+    const r = hero.getBoundingClientRect();
+    if (r.bottom < 0) return;
+    mx = damp(mx, tx, 2.4, dt);
+    my = damp(my, ty, 2.4, dt);
+    sy = clamp(-r.top / r.height);
 
-    const dark = document.body.dataset.theme === "dark";
-    const ink = dark ? "233,242,247" : "14,14,16";
-    const n = pts.length;
-    // width along the stroke: thin where it starts, fullest behind the dot,
-    // thinner where the hand moved fast (the brush lifts), and fading with age
-    const left = [], right = [];
-    for (let i = 0; i < n; i++) {
-      const p = pts[i];
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
-      let tx = b.x - a.x, ty = b.y - a.y;
-      const len = Math.hypot(tx, ty) || 1;
-      tx /= len; ty /= len;
-      const u = i / (n - 1);
-      const age = clamp(1 - (clock - p.t) / LIFE);
-      const speed = len / Math.max(0.001, (b.t - a.t) || 0.016);
-      const lift = clamp(1.3 - speed / 3200, 0.5, 1);
-      const w = 8.5 * Math.pow(Math.sin(Math.PI * clamp(u * 0.92 + 0.04)), 0.7) * age * lift;
-      left.push([p.x - ty * w, p.y + tx * w]);
-      right.push([p.x + ty * w, p.y - tx * w]);
+    // the mark tilts in 3D (heroOut() moves the whole centre as you scroll away)
+    markWrap.style.transform =
+      `translate3d(${-mx * 22}px,${-my * 16}px,0) perspective(900px) rotateY(${mx * 11}deg) rotateX(${-my * 9}deg)`;
+    layers.forEach(([el, k]) => { if (el) el.style.translate = `${-mx * k}px ${-my * k * 0.7}px`; });
+
+    // drifting ink motes at different depths
+    c2.setTransform(d, 0, 0, d, 0, 0);
+    c2.clearRect(0, 0, w, h);
+    for (const b of blots) {
+      const x = b.x * w - mx * 60 * b.z, y = ((b.y * h - t * 6 * b.z) % (h + 200) + h + 200) % (h + 200) - 100 - my * 40 * b.z;
+      const g = c2.createRadialGradient(x, y, 0, x, y, b.r);
+      g.addColorStop(0, "rgba(14,14,16,0.035)");
+      g.addColorStop(1, "rgba(14,14,16,0)");
+      c2.fillStyle = g;
+      c2.fillRect(x - b.r, y - b.r, b.r * 2, b.r * 2);
     }
-    ctx.beginPath();
-    ctx.moveTo(left[0][0], left[0][1]);
-    for (let i = 1; i < n; i++) ctx.lineTo(left[i][0], left[i][1]);
-    for (let i = n - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
-    ctx.closePath();
-    ctx.fillStyle = `rgba(${ink},${dark ? 0.07 : 0.08})`;
-    ctx.fill();
-    // a few bristle lines inside, for the grain of a dry brush
-    ctx.lineCap = "round";
-    for (const off of [-0.55, 0.1, 0.6]) {
-      ctx.beginPath();
-      for (let i = 0; i < n; i++) {
-        const px = left[i][0] + (right[i][0] - left[i][0]) * (0.5 + off / 2);
-        const py = left[i][1] + (right[i][1] - left[i][1]) * (0.5 + off / 2);
-        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-      }
-      ctx.strokeStyle = `rgba(${ink},0.06)`;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+    for (const m of motes) {
+      m.y -= m.v * dt * m.z;
+      if (m.y < -0.05) { m.y = 1.05; m.x = Math.random(); }
+      const x = m.x * w + Math.sin(t * 0.4 + m.ph) * 8 - mx * 40 * m.z;
+      const y = m.y * h - my * 28 * m.z - sy * h * 0.3 * m.z;
+      c2.fillStyle = `rgba(14,14,16,${0.06 + m.z * 0.16})`;
+      c2.beginPath();
+      c2.arc(x, y, m.s * (0.5 + m.z * 0.7), 0, Math.PI * 2);
+      c2.fill();
     }
+  });
+}
+
+/* ----------------------------------------------------------------------------
+   sound toggle (off until asked for; remembered for the visit)
+---------------------------------------------------------------------------- */
+const sound = createSound();
+function soundUI() {
+  const btn = $("#sound");
+  const state = $("#soundState");
+  const set = async (want) => {
+    const ok = want ? await sound.start() : (sound.stop(), true);
+    const isOn = want && ok;
+    btn.classList.toggle("is-on", isOn);
+    btn.setAttribute("aria-pressed", String(isOn));
+    state.textContent = isOn ? "On" : "Off";
+    try { sessionStorage.setItem("zk-sound", isOn ? "1" : "0"); } catch (_) {}
+  };
+  btn.addEventListener("click", () => set(!sound.on));
+  // a remembered "on" can only resume after the visitor touches the page (browser rule)
+  let wanted = false;
+  try { wanted = sessionStorage.getItem("zk-sound") === "1"; } catch (_) {}
+  if (wanted) {
+    const resume = (e) => { if (!e.target.closest("#sound")) set(true); };
+    addEventListener("pointerdown", resume, { once: true });
+  }
+  document.addEventListener("pointerover", (e) => {
+    const el = e.target.closest(".nav a, .works__row, .end__ig, .btn, .shot");
+    if (el && el !== soundUI.last) sound.tick();
+    soundUI.last = el;
   });
 }
 
@@ -1046,6 +1098,7 @@ $("#year").textContent = new Date().getFullYear();
 reveals();
 heroOut();
 anchors();
+topUrl();
 fallScene();          // before navAndTheme: the fall sets its own theme, which the nav then reads
 navAndTheme();
 brushRules();
@@ -1056,6 +1109,7 @@ parallax();
 workPreview();
 marquees();
 lightbox();
-cursor();
+heroDepth();
+soundUI();
 requestAnimationFrame(loop);
 intro();
