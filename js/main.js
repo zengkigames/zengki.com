@@ -2,6 +2,7 @@ import { createMark } from "./mark.js";
 import { buildStroke, brushEase, rng, strokeLayer, layerPainter, revealStroke } from "./brush.js";
 import { smoothScroll } from "./smooth.js";
 import { createSound } from "./sound.js";
+import { createWind } from "./wind.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -114,12 +115,22 @@ async function intro() {
     mark.paintAll();
     ready();
   } else {
-    // the page comes in around the mark as the ensō is drawn
-    const playing = mark.play({ speed: seen ? 1.6 : 1, onStroke: (i) => i === 4 && ready() });
+    // the page comes in around the mark as the ensō is drawn. It is written
+    // slowly, a breath per stroke, and each stroke is heard as it is written.
+    const playing = mark.play({
+      speed: seen ? 1 : 0.55,
+      onStroke: (i, def, dur) => {
+        if (skipped) return;
+        sound.brush(def, dur);
+        if (i === 4) { sound.splash(); ready(); }
+      },
+      onSeal: () => !skipped && sound.seal(),
+    });
     await Promise.race([playing, skipP]);
     if (skipped) mark.paintAll();
     ready();
   }
+  sound.startAmbience();        // the mark is done: the wind rises, and the music follows
   removeEventListener("keydown", onKey);
   if (deepLink) deepLink.scrollIntoView();
   introDone();
@@ -988,19 +999,7 @@ function heroDepth() {
     [$(".hero__vertical"), 26],
     [$(".hero__scroll"), 12],
   ];
-  const cv = $(".hero__motes");
-  const c2 = cv.getContext("2d");
-  let w, h, d;
-  const R = rng(9);
-  const motes = Array.from({ length: 70 }, () => ({
-    x: R(), y: R(), z: 0.15 + R() * 0.85, s: 0.6 + R() * 1.8, v: 0.004 + R() * 0.01, ph: R() * 6.28,
-  }));
-  const blots = Array.from({ length: 5 }, () => ({ x: R(), y: R(), z: 1.2 + R() * 0.8, r: 30 + R() * 70, ph: R() * 6.28 }));
-  const size = () => { d = DPR(); w = hero.clientWidth; h = hero.clientHeight; cv.width = w * d; cv.height = h * d; };
-  size();
-  resizers.add(size);
-
-  let tx = 0, ty = 0, mx = 0, my = 0, t = 0, sy = 0;
+  let tx = 0, ty = 0, mx = 0, my = 0, t = 0;
   if (finePointer) {
     addEventListener("pointermove", (e) => { tx = (e.clientX / vw) * 2 - 1; ty = (e.clientY / vh) * 2 - 1; });
     document.addEventListener("pointerleave", () => { tx = ty = 0; });
@@ -1013,65 +1012,86 @@ function heroDepth() {
     if (r.bottom < 0) return;
     mx = damp(mx, tx, 2.4, dt);
     my = damp(my, ty, 2.4, dt);
-    sy = clamp(-r.top / r.height);
 
     // the mark tilts in 3D (heroOut() moves the whole centre as you scroll away)
     markWrap.style.transform =
       `translate3d(${-mx * 22}px,${-my * 16}px,0) perspective(900px) rotateY(${mx * 11}deg) rotateX(${-my * 9}deg)`;
     layers.forEach(([el, k]) => { if (el) el.style.translate = `${-mx * k}px ${-my * k * 0.7}px`; });
-
-    // drifting ink motes at different depths
-    c2.setTransform(d, 0, 0, d, 0, 0);
-    c2.clearRect(0, 0, w, h);
-    for (const b of blots) {
-      const x = b.x * w - mx * 60 * b.z, y = ((b.y * h - t * 6 * b.z) % (h + 200) + h + 200) % (h + 200) - 100 - my * 40 * b.z;
-      const g = c2.createRadialGradient(x, y, 0, x, y, b.r);
-      g.addColorStop(0, "rgba(14,14,16,0.035)");
-      g.addColorStop(1, "rgba(14,14,16,0)");
-      c2.fillStyle = g;
-      c2.fillRect(x - b.r, y - b.r, b.r * 2, b.r * 2);
-    }
-    for (const m of motes) {
-      m.y -= m.v * dt * m.z;
-      if (m.y < -0.05) { m.y = 1.05; m.x = Math.random(); }
-      const x = m.x * w + Math.sin(t * 0.4 + m.ph) * 8 - mx * 40 * m.z;
-      const y = m.y * h - my * 28 * m.z - sy * h * 0.3 * m.z;
-      c2.fillStyle = `rgba(14,14,16,${0.06 + m.z * 0.16})`;
-      c2.beginPath();
-      c2.arc(x, y, m.s * (0.5 + m.z * 0.7), 0, Math.PI * 2);
-      c2.fill();
-    }
   });
 }
 
 /* ----------------------------------------------------------------------------
-   sound toggle (off until asked for; remembered for the visit)
+   sound: on by default (music + wind after the logo, brush sounds while it is
+   written). Browsers hold sound back until the first click, tap or key press,
+   so until then the switch waits and a hint asks for a click. One switch turns
+   everything off, and back on. The choice is remembered for the visit.
 ---------------------------------------------------------------------------- */
 const sound = createSound();
 function soundUI() {
   const btn = $("#sound");
-  const state = $("#soundState");
-  const set = async (want) => {
-    const ok = want ? await sound.start() : (sound.stop(), true);
-    const isOn = want && ok;
-    btn.classList.toggle("is-on", isOn);
-    btn.setAttribute("aria-pressed", String(isOn));
-    state.textContent = isOn ? "On" : "Off";
-    try { sessionStorage.setItem("zk-sound", isOn ? "1" : "0"); } catch (_) {}
+  const label = $("#soundState");
+  const hint = $("#soundHint");
+  let pref = true;
+  try {
+    const saved = sessionStorage.getItem("zk-sound");
+    pref = saved === null ? !reduce : saved !== "0";       // calm by default for reduced motion
+  } catch (_) {}
+
+  const render = (st) => {
+    btn.classList.toggle("is-on", st === "playing");
+    btn.classList.toggle("is-waiting", st === "waiting");
+    btn.setAttribute("aria-pressed", String(st !== "off"));
+    label.textContent = st === "off" ? "Off" : "On";
+    btn.title = st === "waiting" ? "Click anywhere to start the sound" : "";
+    hint.classList.toggle("is-on", st === "waiting");
   };
-  btn.addEventListener("click", () => set(!sound.on));
-  // a remembered "on" can only resume after the visitor touches the page (browser rule)
-  let wanted = false;
-  try { wanted = sessionStorage.getItem("zk-sound") === "1"; } catch (_) {}
-  if (wanted) {
-    const resume = (e) => { if (!e.target.closest("#sound")) set(true); };
-    addEventListener("pointerdown", resume, { once: true });
-  }
+  sound.onChange(render);
+  sound.prepare(pref);
+  render(sound.state);
+
+  // any real gesture unlocks audio (a scroll wheel does not count, by browser rule)
+  let stateAtDown = sound.state;
+  const gesture = () => {
+    stateAtDown = sound.state;
+    if (sound.enabled) sound.unlock();
+  };
+  addEventListener("pointerdown", gesture, true);
+  addEventListener("keydown", gesture, true);
+  addEventListener("touchend", gesture, true);
+
+  btn.addEventListener("click", () => {
+    if (stateAtDown === "waiting") return;            // that click just started the sound
+    const on = !sound.enabled;
+    sound.setEnabled(on);
+    try { sessionStorage.setItem("zk-sound", on ? "1" : "0"); } catch (_) {}
+  });
+
   document.addEventListener("pointerover", (e) => {
-    const el = e.target.closest(".nav a, .works__row, .end__ig, .btn, .shot");
+    const el = e.target.closest(".nav a, .works__row, .end__ig, .btn, .shot, .hero__now");
     if (el && el !== soundUI.last) sound.tick();
     soundUI.last = el;
   });
+}
+
+/* ----------------------------------------------------------------------------
+   wind across the paper (dust and ink leaves), heard as well as seen
+---------------------------------------------------------------------------- */
+function windField() {
+  const fall = $("#fall");
+  const lb = $("#lightbox");
+  const wind = createWind({
+    canvas: $(".wind"),
+    reduce,
+    onGust: (g) => sound.setGust(g),
+    isVisible: () => {
+      if (document.body.classList.contains("is-loading") || !lb.hidden) return false;
+      if (document.body.dataset.theme !== "light") return false;
+      const r = fall.getBoundingClientRect();
+      return !(r.top < vh * 0.55 && r.bottom > vh * 0.45);       // let the fruit have the stage
+    },
+  });
+  tickers.add(wind.tick);
+  resizers.add(wind.resize);
 }
 
 /* ----------------------------------------------------------------------------
@@ -1111,5 +1131,6 @@ marquees();
 lightbox();
 heroDepth();
 soundUI();
+windField();
 requestAnimationFrame(loop);
 intro();

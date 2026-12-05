@@ -1,289 +1,297 @@
 /* ============================================================================
-   Ambient score — generated live in the browser, no audio files.
+   Sound for zengki.com
 
-   A guzheng-like plucked string (Karplus–Strong), a breathy bamboo flute,
-   a low drone and a little wind, all in a long reverb. Notes are chosen by a
-   slow random walk over a pentatonic scale, in short phrases with rests.
+   - music:  the studio's theme, 暗夜微风 ("A soft wind in the dark night"),
+             played from assets/audio/
+   - wind:   generated live; its gusts follow the blowing ink on screen
+   - brush:  generated live; each stroke of the Z and the ensō is heard as
+             bristles dragged over paper, louder where the brush presses and
+             moves fast, scratchier where it runs dry (flying white)
+   - seal:   a soft stamp; hovers give a small wooden tick
 
-   Two moods:
-     paper  — gong mode on C (C D E G A), higher and brighter
-     neon   — yu mode on A (A C D E G), lower, darker, more reverb
+   One switch: off silences everything, on brings music and wind back.
+   Browsers only allow sound after the visitor has clicked, tapped or pressed
+   a key on the page, so until then everything waits quietly.
 ============================================================================ */
 
-const LIGHT = { root: 261.63, steps: [0, 2, 4, 7, 9], drone: [65.41, 98.0] };     // C gong
-const DARK  = { root: 220.0,  steps: [0, 3, 5, 7, 10], drone: [55.0, 82.41] };    // A yu
+const MUSIC = ["assets/audio/an-ye-wei-feng.mp3"];
+const MUSIC_VOL = 0.55;
 
-const semis = (r, s) => r * Math.pow(2, s / 12);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const brushEase = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2) * 0.82 + t * 0.18;
+const profileAt = (pr, t) => {
+  if (!pr || !pr.length) return 1;
+  if (t <= pr[0][0]) return pr[0][1];
+  for (let i = 1; i < pr.length; i++) {
+    if (t <= pr[i][0]) { const [t0, w0] = pr[i - 1], [t1, w1] = pr[i]; return w0 + (w1 - w0) * ((t - t0) / (t1 - t0)); }
+  }
+  return pr[pr.length - 1][1];
+};
 
 export function createSound() {
-  let ctx = null, master, bus, verbWet, droneOscs = [], droneFilter, wind;
-  let on = false, dark = false, timer = 0, nextTime = 0;
-  let degree = 4, phraseLeft = 0, breath = null;
-  const cache = new Map();
+  let ctx = null, master, sfx, windRumble, windWhistle, whistleBand, white, crackle;
+  let enabled = true;          // the visitor's choice
+  let ambience = false;        // music + wind have been asked to run (after the logo)
+  let musicStarted = false;
+  let gust = 0.4, dark = false;
+  const listeners = new Set();
 
-  // ------------------------------------------------------------------ setup
-  function impulse(seconds, decay) {
-    const sr = ctx.sampleRate, n = Math.floor(sr * seconds);
-    const buf = ctx.createBuffer(2, n, sr);
-    for (let c = 0; c < 2; c++) {
-      const d = buf.getChannelData(c);
-      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay);
-    }
-    return buf;
+  // ------------------------------------------------------------- music
+  const music = new Audio();
+  music.loop = true;
+  music.preload = "metadata";      // the rest streams in when it starts, after the logo
+  music.volume = 0;
+  let srcIdx = 0;
+  music.src = MUSIC[0];
+  music.addEventListener("error", () => {
+    if (srcIdx < MUSIC.length - 1) { music.src = MUSIC[++srcIdx]; if (musicStarted && enabled) music.play().catch(() => {}); }
+  });
+  let fadeRaf = 0;
+  function fadeMusic(to, secs, then) {
+    cancelAnimationFrame(fadeRaf);
+    const from = music.volume, t0 = performance.now();
+    const f = (now) => {
+      const p = clamp((now - t0) / (secs * 1000));
+      music.volume = clamp(from + (to - from) * p * p * (3 - 2 * p));
+      if (p < 1) fadeRaf = requestAnimationFrame(f); else then && then();
+    };
+    fadeRaf = requestAnimationFrame(f);
   }
 
-  function noiseBuffer(seconds) {
+  // ------------------------------------------------------------- graph
+  function buffer(seconds, fill) {
     const sr = ctx.sampleRate, n = Math.floor(sr * seconds);
-    const buf = ctx.createBuffer(1, n, sr);
-    const d = buf.getChannelData(0);
-    let b = 0;
-    for (let i = 0; i < n; i++) { b = 0.97 * b + 0.03 * (Math.random() * 2 - 1); d[i] = b * 6; }
-    return buf;
+    const b = ctx.createBuffer(1, n, sr);
+    fill(b.getChannelData(0), sr);
+    return b;
   }
 
-  function init() {
+  function ensure() {
+    if (ctx) return true;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ctx = new AC();
-
     master = ctx.createGain();
-    master.gain.value = 0;
+    master.gain.value = enabled ? 1 : 0;
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -20; comp.ratio.value = 3;
+    comp.threshold.value = -18; comp.ratio.value = 3;
     master.connect(comp).connect(ctx.destination);
+    sfx = ctx.createGain(); sfx.gain.value = 1; sfx.connect(master);
 
-    // everything melodic goes through one bus: a warm low-pass, then dry + long reverb
-    bus = ctx.createGain();
-    const warm = ctx.createBiquadFilter();
-    warm.type = "lowpass"; warm.frequency.value = 3800; warm.Q.value = 0.4;
-    const dry = ctx.createGain(); dry.gain.value = 0.55;
-    const verb = ctx.createConvolver(); verb.buffer = impulse(5.5, 2.6);
-    verbWet = ctx.createGain(); verbWet.gain.value = 0.6;
-    bus.connect(warm);
-    warm.connect(dry).connect(master);
-    warm.connect(verb).connect(verbWet).connect(master);
+    white = buffer(3, (d) => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; });
+    // sparse grit: the dry brush catching the paper's fibres
+    crackle = buffer(2, (d) => { for (let i = 0; i < d.length; i++) d[i] = Math.random() < 0.012 ? (Math.random() * 2 - 1) : 0; });
+    const brown = buffer(6, (d) => { let b = 0; for (let i = 0; i < d.length; i++) { b = 0.985 * b + 0.015 * (Math.random() * 2 - 1); d[i] = b * 7; } });
 
-    // drone: two soft sines, breathing slowly
-    droneFilter = ctx.createBiquadFilter();
-    droneFilter.type = "lowpass"; droneFilter.frequency.value = 380;
-    const droneGain = ctx.createGain(); droneGain.gain.value = 0.05;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.06;
-    const lfoAmt = ctx.createGain(); lfoAmt.gain.value = 0.02;
-    lfo.connect(lfoAmt).connect(droneGain.gain);
-    lfo.start();
-    droneFilter.connect(droneGain).connect(master);
-    LIGHT.drone.forEach((f, i) => {
-      const o = ctx.createOscillator();
-      o.type = i ? "sine" : "triangle";
-      o.frequency.value = f;
-      o.detune.value = i ? 4 : -3;
-      const g = ctx.createGain(); g.gain.value = i ? 0.45 : 0.6;
-      o.connect(g).connect(droneFilter);
-      o.start();
-      droneOscs.push(o);
-    });
+    // wind: a low rumble and a band that whistles higher as it gusts
+    const r = ctx.createBufferSource(); r.buffer = brown; r.loop = true;
+    const rl = ctx.createBiquadFilter(); rl.type = "lowpass"; rl.frequency.value = 420;
+    windRumble = ctx.createGain(); windRumble.gain.value = 0;
+    r.connect(rl).connect(windRumble).connect(master); r.start();
 
-    // wind: filtered brown-ish noise with a wandering band
-    const src = ctx.createBufferSource();
-    src.buffer = noiseBuffer(6); src.loop = true;
-    const band = ctx.createBiquadFilter();
-    band.type = "bandpass"; band.frequency.value = 520; band.Q.value = 0.7;
-    const windLfo = ctx.createOscillator(); windLfo.frequency.value = 0.035;
-    const windAmt = ctx.createGain(); windAmt.gain.value = 260;
-    windLfo.connect(windAmt).connect(band.frequency);
-    windLfo.start();
-    wind = ctx.createGain(); wind.gain.value = 0.012;
-    src.connect(band).connect(wind).connect(master);
-    src.start();
+    const w = ctx.createBufferSource(); w.buffer = white; w.loop = true;
+    whistleBand = ctx.createBiquadFilter(); whistleBand.type = "bandpass"; whistleBand.Q.value = 3.2; whistleBand.frequency.value = 700;
+    const wl = ctx.createBiquadFilter(); wl.type = "lowpass"; wl.frequency.value = 2400;
+    windWhistle = ctx.createGain(); windWhistle.gain.value = 0;
+    w.connect(whistleBand).connect(wl).connect(windWhistle).connect(master); w.start(0, Math.random() * 2);
 
-    document.addEventListener("visibilitychange", () => {
-      if (!ctx || !on) return;
-      if (document.hidden) ctx.suspend(); else { ctx.resume(); nextTime = ctx.currentTime + 0.3; }
-    });
+    ctx.addEventListener && ctx.addEventListener("statechange", emit);
     return true;
   }
 
-  // ------------------------------------------------------------- instruments
-  // Karplus–Strong string, rendered once per period length and cached
-  function stringBuffer(freq) {
-    const sr = ctx.sampleRate;
-    const p = Math.max(8, Math.round(sr / freq));
-    if (cache.has(p)) return { buf: cache.get(p), rate: freq / (sr / p) };
-    const dur = 4.2, n = Math.floor(sr * dur);
-    const buf = ctx.createBuffer(1, n, sr);
-    const d = buf.getChannelData(0);
-    const ring = new Float32Array(p);
-    let s = 0;
-    for (let i = 0; i < p; i++) { s = 0.55 * s + 0.45 * (Math.random() * 2 - 1); ring[i] = s; } // softened pluck
-    const decay = 0.9985 - Math.min(0.004, freq / 400000);
-    let idx = 0;
-    for (let i = 0; i < n; i++) {
-      const nx = idx + 1 === p ? 0 : idx + 1;
-      const v = ring[idx];
-      d[i] = v;
-      ring[idx] = decay * 0.5 * (v + ring[nx]);
-      idx = nx;
-    }
-    cache.set(p, buf);
-    return { buf, rate: freq / (sr / p) };
+  const running = () => !!ctx && ctx.state === "running";
+  function emit() { listeners.forEach((f) => f(api.state)); }
+
+  function windLevel(now) {
+    if (!ctx) return;
+    const on = enabled && ambience;
+    const g = clamp(gust);
+    const k = dark ? 0.55 : 1;
+    windRumble.gain.setTargetAtTime(on ? (0.045 + 0.09 * g) * k : 0, now, on ? 0.6 : 0.25);
+    windWhistle.gain.setTargetAtTime(on ? (0.005 + 0.03 * g * g) * k : 0, now, on ? 0.5 : 0.25);
+    whistleBand.frequency.setTargetAtTime(520 + 900 * g, now, 0.8);
   }
 
-  function pluck(freq, t, vel = 1, bend = 0) {
-    const { buf, rate } = stringBuffer(freq);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.playbackRate.value = rate;
-    if (bend) {               // the guzheng's pressed bend (滑音), up then back
-      src.playbackRate.setValueAtTime(rate, t + 0.18);
-      src.playbackRate.linearRampToValueAtTime(rate * Math.pow(2, bend / 12), t + 0.45);
-      src.playbackRate.linearRampToValueAtTime(rate, t + 1.3);
+  function startMusic(delay) {
+    if (!enabled) return;
+    const go = () => {
+      if (!enabled || !ambience) return;
+      musicStarted = true;
+      const p = music.play();
+      if (p && p.catch) p.catch(() => { musicStarted = false; emit(); });
+      fadeMusic(MUSIC_VOL, 5);
+      emit();
+    };
+    delay ? setTimeout(go, delay) : go();
+  }
+
+  // ----------------------------------------------------------- one-shots
+  function brush(def, durSec) {
+    if (!enabled || !running()) return;
+    const t0 = ctx.currentTime + 0.005;
+    const N = 64;
+    const amp = new Float32Array(N), freq = new Float32Array(N), grit = new Float32Array(N);
+    const width = clamp((def.width || 60) / 90, 0.25, 1.3);
+    for (let i = 0; i < N; i++) {
+      const p = i / (N - 1);
+      const e = 0.004;
+      const vel = (brushEase(Math.min(1, p + e)) - brushEase(Math.max(0, p - e))) / (2 * e);   // 0.18 … ~1.4
+      const pos = brushEase(p);
+      const press = profileAt(def.profile, pos);
+      const dry = (def.dry || 0) * smoothstep(def.dryStart ?? 0.55, 1, pos);
+      const lift = p > 0.96 ? (1 - p) / 0.04 : 1;
+      const a = Math.pow(clamp(vel / 1.3), 0.7) * (0.3 + 0.7 * clamp(press / 1.2)) * width * lift;
+      amp[i] = Math.max(0.0001, a * 0.5 * (1 - dry * 0.45));
+      grit[i] = Math.max(0.0001, a * dry * 0.9);
+      freq[i] = 1100 + 1500 * clamp(vel / 1.3) + 2400 * dry;
     }
-    const body = ctx.createBiquadFilter();
-    body.type = "peaking"; body.frequency.value = 340; body.gain.value = 4; body.Q.value = 1;
+    const dur = Math.max(0.06, durSec);
+    const end = t0 + dur + 0.1;
+
+    // the hiss of hair on paper
+    const s = ctx.createBufferSource(); s.buffer = white; s.loop = true;
+    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 380;
+    const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 0.9;
+    bp.frequency.setValueCurveAtTime(freq, t0, dur);
+    const g = ctx.createGain(); g.gain.value = 0.0001;
+    g.gain.setValueCurveAtTime(amp, t0, dur);
+    s.connect(hp).connect(bp).connect(g).connect(sfx);
+    s.start(t0, Math.random() * 2); s.stop(end);
+
+    // the scratch of flying white
+    const c = ctx.createBufferSource(); c.buffer = crackle; c.loop = true;
+    const cb = ctx.createBiquadFilter(); cb.type = "highpass"; cb.frequency.value = 1800;
+    const cg = ctx.createGain(); cg.gain.value = 0.0001;
+    cg.gain.setValueCurveAtTime(grit, t0, dur);
+    c.connect(cb).connect(cg).connect(sfx);
+    c.start(t0, Math.random()); c.stop(end);
+
+    // the brush landing
+    const press0 = profileAt(def.profile, 0.03);
+    const o = ctx.createOscillator(); o.type = "sine";
+    o.frequency.setValueAtTime(150, t0); o.frequency.exponentialRampToValueAtTime(70, t0 + 0.12);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t0);
+    og.gain.exponentialRampToValueAtTime(0.09 * clamp(press0, 0.3, 1.2) * width, t0 + 0.012);
+    og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
+    o.connect(og).connect(sfx); o.start(t0); o.stop(t0 + 0.2);
+  }
+
+  // ink thrown from the brush: a few tiny wet taps
+  function splash() {
+    if (!enabled || !running()) return;
+    const t = ctx.currentTime;
+    for (let i = 0; i < 7; i++) {
+      const at = t + 0.02 + Math.random() * 0.35;
+      const s = ctx.createBufferSource(); s.buffer = white;
+      const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2500 + Math.random() * 3000; f.Q.value = 4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.05 + Math.random() * 0.05, at + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.04);
+      s.connect(f).connect(g).connect(sfx); s.start(at, Math.random() * 2); s.stop(at + 0.06);
+    }
+  }
+
+  function seal() {
+    if (!enabled || !running()) return;
+    const t = ctx.currentTime;
+    const s = ctx.createBufferSource(); s.buffer = white;
+    const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 520;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.55 * vel, t + 0.006);
-    g.gain.setTargetAtTime(0.0001, t + 2.2, 0.7);
-    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    src.connect(body).connect(g);
-    if (pan) { pan.pan.value = (Math.random() - 0.5) * 0.6; g.connect(pan).connect(bus); } else g.connect(bus);
-    src.start(t);
-    src.stop(t + 4.2);
+    g.gain.exponentialRampToValueAtTime(0.35, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    s.connect(f).connect(g).connect(sfx); s.start(t); s.stop(t + 0.16);
+    const o = ctx.createOscillator(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.12);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.16, t + 0.01); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.connect(og).connect(sfx); o.start(t); o.stop(t + 0.2);
   }
 
-  function flute(freq, t, len) {
-    const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = freq;
-    const o2 = ctx.createOscillator(); o2.type = "triangle"; o2.frequency.value = freq * 2;
-    const vib = ctx.createOscillator(); vib.frequency.value = 4.8;
-    const vibAmt = ctx.createGain();
-    vibAmt.gain.setValueAtTime(0, t);
-    vibAmt.gain.linearRampToValueAtTime(freq * 0.006, t + len * 0.6);
-    vib.connect(vibAmt); vibAmt.connect(o.frequency); vibAmt.connect(o2.frequency);
+  function tick() {
+    if (!enabled || !running()) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = "sine";
+    o.frequency.setValueAtTime(dark ? 1250 : 1650, t);
+    o.frequency.exponentialRampToValueAtTime(dark ? 700 : 900, t + 0.05);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.05, t + 0.45);
-    g.gain.setValueAtTime(0.05, t + len);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + len + 1.4);
-    const g2 = ctx.createGain(); g2.gain.value = 0.12;
-    // breath
-    const br = ctx.createBufferSource(); br.buffer = breath || (breath = noiseBuffer(1));
-    br.loop = true;
-    const bf = ctx.createBiquadFilter(); bf.type = "bandpass"; bf.frequency.value = freq * 2; bf.Q.value = 6;
-    const bg = ctx.createGain(); bg.gain.value = 0.25;
-    o.connect(g); o2.connect(g2).connect(g); br.connect(bf).connect(bg).connect(g);
-    g.connect(bus);
-    const end = t + len + 1.6;
-    [o, o2, vib, br].forEach((n) => { n.start(t); n.stop(end); });
+    g.gain.exponentialRampToValueAtTime(0.03, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(g).connect(sfx); o.start(t); o.stop(t + 0.1);
   }
 
-  // a struck bowl, very low and far away — only after the fall
-  function bowl(freq, t) {
-    [1, 2.71, 5.12].forEach((m, i) => {
-      const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = freq * m;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.05 / (i + 1), t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 7 / (i + 1));
-      o.connect(g).connect(bus);
-      o.start(t); o.stop(t + 7.2);
-    });
-  }
+  document.addEventListener("visibilitychange", () => {
+    if (!ctx) return;
+    if (document.hidden) { ctx.suspend(); if (musicStarted) music.pause(); }
+    else if (enabled) { ctx.resume(); if (musicStarted) music.play().catch(() => {}); }
+  });
 
-  // ---------------------------------------------------------------- composer
-  function noteFreq(deg, mode) {
-    const n = mode.steps.length;
-    const oct = Math.floor(deg / n);
-    return semis(mode.root, mode.steps[((deg % n) + n) % n] + 12 * oct);
-  }
+  // ---------------------------------------------------------------- api
+  const api = {
+    get enabled() { return enabled; },
+    // "playing" | "waiting" (on, but the browser needs a click first) | "off"
+    get state() { return !enabled ? "off" : running() && (!ambience || musicStarted) ? "playing" : "waiting"; },
+    onChange(f) { listeners.add(f); },
 
-  function step() {
-    const mode = dark ? DARK : LIGHT;
-    const t = nextTime;
-    if (phraseLeft <= 0) {
-      phraseLeft = 4 + Math.floor(Math.random() * 5);
-      nextTime += 2.6 + Math.random() * 4;        // breathe between phrases
-      if (Math.random() < 0.35) flute(noteFreq(degree + 5, mode), t + 0.5, 2.2 + Math.random() * 1.5);
-      if (dark && Math.random() < 0.5) bowl(mode.root / 4, t + 0.2);
-      return;
-    }
-    // random walk, pulled gently back to the middle of the range
-    const r = Math.random();
-    let mv = r < 0.35 ? 1 : r < 0.7 ? -1 : r < 0.82 ? 2 : r < 0.94 ? -2 : 0;
-    if (degree > 8) mv = -Math.abs(mv) || -1;
-    if (degree < 1) mv = Math.abs(mv) || 1;
-    degree += mv;
-    const f = noteFreq(degree, mode);
-    const vel = 0.55 + Math.random() * 0.45;
-    const bend = Math.random() < 0.16 ? (Math.random() < 0.5 ? 2 : 1) : 0;
-    pluck(f, t, vel, bend);
-    if (Math.random() < 0.18) pluck(f / 2, t + 0.02, vel * 0.6);            // octave below
-    if (Math.random() < 0.12) pluck(noteFreq(degree + 2, mode), t + 0.11, vel * 0.5); // a quiet third
-    phraseLeft--;
-    const durs = [0.55, 0.8, 0.8, 1.1, 1.1, 1.6, 2.2];
-    nextTime += durs[Math.floor(Math.random() * durs.length)] * (dark ? 1.25 : 1);
-  }
-
-  function schedule() {
-    if (!on) return;
-    if (nextTime < ctx.currentTime) nextTime = ctx.currentTime + 0.1;
-    while (nextTime < ctx.currentTime + 0.5) step();
-    timer = setTimeout(schedule, 120);
-  }
-
-  // ------------------------------------------------------------------- api
-  function applyMood(now) {
-    const mode = dark ? DARK : LIGHT;
-    droneOscs.forEach((o, i) => o.frequency.setTargetAtTime(mode.drone[i], now, 2.5));
-    droneFilter.frequency.setTargetAtTime(dark ? 260 : 380, now, 2);
-    verbWet.gain.setTargetAtTime(dark ? 0.85 : 0.6, now, 2);
-    wind.gain.setTargetAtTime(dark ? 0.02 : 0.012, now, 3);
-  }
-
-  return {
-    get on() { return on; },
-    async start() {
-      if (!ctx && !init()) return false;
-      await ctx.resume();
-      on = true;
-      const now = ctx.currentTime;
-      applyMood(now);
-      master.gain.cancelScheduledValues(now);
-      master.gain.setValueAtTime(master.gain.value, now);
-      master.gain.linearRampToValueAtTime(0.6, now + 2.5);
-      nextTime = now + 0.4;
-      phraseLeft = 3;
-      clearTimeout(timer);
-      schedule();
-      return true;
+    // call early; works without a click only if the browser already trusts the site
+    prepare(on) {
+      enabled = on;
+      if (!ensure()) return;
+      master.gain.value = on ? 1 : 0;
+      if (on) ctx.resume().then(emit, emit);
+      emit();
     },
-    stop() {
-      if (!ctx) return;
-      on = false;
-      clearTimeout(timer);
+
+    // call from a real click/tap/key: unlocks audio for the rest of the visit
+    unlock() {
+      if (!ensure()) return;
+      ctx.resume().then(emit, emit);
+      if (!musicStarted) {
+        if (ambience && enabled) startMusic(0);
+        // otherwise prime the (silent) <audio> inside the gesture so it may start later without one
+        else music.play().then(() => { if (!musicStarted) music.pause(); }).catch(() => {});
+      }
+    },
+
+    // the logo is done: wind first, then the music
+    startAmbience() {
+      ambience = true;
+      if (!ensure()) return;
+      windLevel(ctx.currentTime);
+      startMusic(2200);
+    },
+
+    setEnabled(on) {
+      enabled = on;
+      if (!ensure()) return;
       const now = ctx.currentTime;
       master.gain.cancelScheduledValues(now);
       master.gain.setValueAtTime(master.gain.value, now);
-      master.gain.linearRampToValueAtTime(0, now + 0.8);
-      setTimeout(() => { if (!on) ctx.suspend(); }, 900);
+      master.gain.linearRampToValueAtTime(on ? 1 : 0, now + (on ? 0.8 : 0.6));
+      windLevel(now);
+      if (on) {
+        ctx.resume().then(emit, emit);
+        if (ambience) {
+          if (musicStarted) { music.play().catch(() => {}); fadeMusic(MUSIC_VOL, 2.5); }
+          else startMusic(600);
+        }
+      } else {
+        fadeMusic(0, 0.6, () => { if (!enabled) music.pause(); });
+      }
+      emit();
     },
-    setMood(isDark) {
-      if (isDark === dark) return;
-      dark = isDark;
-      if (ctx && on) applyMood(ctx.currentTime);
+
+    // 0..1, from the wind on screen
+    setGust(v) {
+      gust = v;
+      if (ctx && ambience && enabled) windLevel(ctx.currentTime);
     },
-    // a soft wooden tick for hovers
-    tick() {
-      if (!ctx || !on) return;
-      const t = ctx.currentTime;
-      const o = ctx.createOscillator(); o.type = "sine";
-      o.frequency.setValueAtTime(dark ? 1250 : 1650, t);
-      o.frequency.exponentialRampToValueAtTime(dark ? 700 : 900, t + 0.05);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.035, t + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-      o.connect(g).connect(bus);
-      o.start(t); o.stop(t + 0.1);
-    },
+    setMood(isDark) { dark = isDark; if (ctx) windLevel(ctx.currentTime); },
+
+    brush, splash, seal, tick,
   };
+  return api;
 }

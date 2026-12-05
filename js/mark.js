@@ -116,7 +116,7 @@ export function createMark(canvas, opts = {}) {
    * Paint the mark live. Every stroke is painted once onto its own layer first;
    * each frame then redraws the canvas, revealing each layer along its brush path.
    * The brush moves continuously (no jumps between frames) and every frame costs
-   * about the same. onStroke(i) fires as stroke i begins.
+   * about the same. onStroke(i, def, seconds) fires as stroke i begins.
    */
   function play({ speed = 1, gap = 0.09, onStroke, onSeal } = {}) {
     if (playing) playing.stop();
@@ -164,7 +164,7 @@ export function createMark(canvas, opts = {}) {
         timeline.forEach((e, idx) => {
           const p = Math.min(1, Math.max(0, (el - e.start) / e.dur));
           if (p <= 0) return;
-          if (!e.begun) { e.begun = true; onStroke && onStroke(idx); }
+          if (!e.begun) { e.begun = true; onStroke && onStroke(idx, order[idx], e.dur); }
           revealStroke(ctx, layers[idx], strokes[idx], brushEase(p), m);
         });
         // the ensō lands with a splash; dry specks settle in the gap as it runs out
